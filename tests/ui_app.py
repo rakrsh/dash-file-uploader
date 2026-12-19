@@ -30,7 +30,6 @@ app.layout = html.Div(
             id="uploader",
             maxFileSize=1024 * 1024,
             maxFiles=3,
-            acceptedFileTypes=[".txt"],
         ),
     ]
 )

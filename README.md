@@ -114,9 +114,11 @@ app.layout = dash_file_uploader.FileUploader(
     id="uploader",
     maxFileSize=1024 * 1024 * 1024,
     maxFiles=10,
-    acceptedFileTypes=[".pdf", "image/*"],
 )
 ```
+
+The picker accepts any file type by default. Set `acceptedFileTypes` only for
+an optional browser-side filter; it is not server-side content validation.
 
 `uploadEvents` and `completedFiles` are Dash callback properties. Use
 `resolve_completed_file(app, upload_ref, principal)` before performing
@@ -136,9 +138,10 @@ the server-side policy is authoritative.
 ## Sample apps and browser tests
 
 Run `uv run python -m examples.basic_app` for a basic upload app or
-`uv run python -m examples.callback_app` to see server-confirmed upload results
-in a Dash callback. These examples use a fixed development identity and
-temporary storage; they are not production authentication configuration.
+`uv run python -m examples.callback_app` to see a friendly completion status
+from a Dash callback. The callback sample does not display raw upload metadata.
+The sample apps allow files up to 1 GiB and use a fixed development identity
+and temporary storage; they are not production authentication configuration.
 
 Install frontend dependencies with `pnpm install --frozen-lockfile`, then run
 `pnpm test:cypress` for Cypress-based browser integration tests. The Cypress

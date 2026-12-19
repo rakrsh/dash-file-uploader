@@ -42,7 +42,6 @@ The app layout can then include ``FileUploader``:
        id="uploader",
        maxFileSize=1_073_741_824,
        maxFiles=10,
-       acceptedFileTypes=[".pdf", ".csv", "image/*"],
    )
 
 Callback results
@@ -60,11 +59,15 @@ transferred or that finalization succeeded.
 
    @callback(
        Output("upload-status", "children"),
-       Input("uploader", "uploadEvents"),
+       Input("uploader", "completedFiles"),
        prevent_initial_call=True,
    )
-   def show_events(events):
-       return str(events)
+   def show_completion(files):
+       count = len(files or [])
+       if count == 0:
+           return ""
+       noun = "file" if count == 1 else "files"
+       return f"{count} {noun} uploaded successfully."
 
 Use ``resolve_completed_file(app, upload_ref, principal)`` before application
 code consumes a completed reference.
@@ -74,7 +77,10 @@ Browser restrictions
 
 ``maxFileSize``, ``maxFiles``, and ``acceptedFileTypes`` are browser feedback
 only. The server independently enforces upload limits and must remain the
-authoritative policy boundary.
+authoritative policy boundary. If ``acceptedFileTypes`` is omitted or empty,
+the picker allows any file type. Set it only as a convenience filter; clients
+can bypass it. Validate file contents and scan uploads in application code
+before processing untrusted files.
 
 Default server limits
 ---------------------

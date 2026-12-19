@@ -66,8 +66,10 @@ Install the package and configure the app:
        id="uploader",
        maxFileSize=1024 * 1024 * 1024,
        maxFiles=10,
-       acceptedFileTypes=[".pdf", "image/*"],
    )
+
+The picker accepts any file type by default. ``acceptedFileTypes`` is an
+optional browser-side filter, not server-side validation.
 
 The example assumes the host app authenticates users and supplies the
 ``X-User-ID`` header. Replace this with the app's trusted identity mechanism;
@@ -76,8 +78,8 @@ never trust a client-controlled identity header without validating it.
 What is supported
 -----------------
 
-* Multiple files per batch, with browser-side file type, count, and size
-  restrictions plus independent server-side limits.
+* Multiple files per batch, with optional browser-side file type, count, and
+  size restrictions plus independent server-side limits.
 * Chunked uploads, byte-offset validation, duplicate-chunk idempotency, and
   SHA-256 integrity verification.
 * Server-authorized session status, cancellation, expiry cleanup, and

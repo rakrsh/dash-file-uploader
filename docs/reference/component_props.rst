@@ -24,7 +24,7 @@ Generated from the Dash component metadata during the build.
      - Maximum number of files shown in browser restrictions.
    * - ``acceptedFileTypes``
      - ``arrayOf``
-     - Browser accepted-file-type hints.
+     - Optional browser filter; omit or pass [] to allow any file type. This does not validate server-side content.
    * - ``routePrefix``
      - ``string``
      - Base URL for the app-scoped upload API.
