@@ -1,3 +1,5 @@
 from .FileUploader import FileUploader
 
-__all__ = ["FileUploader"]
+__all__ = [
+    "FileUploader"
+]

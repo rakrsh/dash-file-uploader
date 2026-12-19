@@ -1,0 +1,42 @@
+Component props
+===============
+
+Generated from the Dash component metadata during the build.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 22 60
+
+   * - Property
+     - Type
+     - Description
+   * - ``id``
+     - ``string``
+     - Unique Dash component identifier.
+   * - ``disabled``
+     - ``bool``
+     - Disable file selection and upload controls.
+   * - ``maxFileSize``
+     - ``number``
+     - Maximum file size shown in browser restrictions. The server remains authoritative.
+   * - ``maxFiles``
+     - ``number``
+     - Maximum number of files shown in browser restrictions.
+   * - ``acceptedFileTypes``
+     - ``arrayOf``
+     - Browser accepted-file-type hints.
+   * - ``routePrefix``
+     - ``string``
+     - Base URL for the app-scoped upload API.
+   * - ``csrfHeaderName``
+     - ``string``
+     - Optional host-app CSRF request header name.
+   * - ``csrfToken``
+     - ``string``
+     - Optional host-app CSRF token value.
+   * - ``uploadEvents``
+     - ``arrayOf``
+     - Cumulative per-file server-accepted lifecycle events.
+   * - ``completedFiles``
+     - ``arrayOf``
+     - Cumulative server-confirmed completed-file references and safe metadata.

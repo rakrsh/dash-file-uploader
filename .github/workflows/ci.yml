@@ -18,6 +18,12 @@ jobs:
         node-version: ["22", "24"]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
@@ -26,13 +32,19 @@ jobs:
           version: "10.34.7"
           run_install: false
       - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
+        run: |
+          uv sync --locked --group dev
+          pnpm install --frozen-lockfile
       - name: Frontend checks
         run: |
           pnpm lint
           pnpm typecheck
           pnpm test
           pnpm build
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Browser UI tests
+        run: pnpm test:ui
       - name: Verify generated artifacts
         run: git diff --exit-code -- dash_file_uploader/FileUploader.py dash_file_uploader/metadata.json dash_file_uploader/dash_file_uploader.min.js
 

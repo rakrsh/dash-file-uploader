@@ -30,3 +30,13 @@ __all__ = [
 ]
 
 __version__ = "0.1.0"
+
+_js_dist: list[dict[str, str | None]] = [
+    {
+        "relative_package_path": "dash_file_uploader.min.js",
+        "external_url": None,
+        "namespace": "dash_file_uploader",
+    }
+]
+
+_css_dist: list[dict[str, str | None]] = []

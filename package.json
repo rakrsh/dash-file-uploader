@@ -5,7 +5,10 @@
     "build": "webpack --mode production && cross-env NODE_PATH=./node_modules dash-generate-components ./src/lib/components dash_file_uploader -p package-info.json && node scripts/write-package-info.js",
     "lint": "eslint src",
     "typecheck": "tsc -p jsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run src/lib",
+    "test:ui": "playwright test",
+    "docs:build": "node scripts/generate_docs_reference.mjs && uv run python scripts/build_versioned_docs.py",
+    "docs:build:single": "node scripts/generate_docs_reference.mjs && uv run sphinx-build -W -b html docs docs/_build/html"
   },
   "dependencies": {
     "@uppy/core": "6.4.0",
@@ -18,6 +21,7 @@
     "@babel/core": "7.28.5",
     "@babel/preset-env": "7.28.5",
     "@babel/preset-react": "7.28.5",
+    "@playwright/test": "^1.66.1",
     "babel-loader": "10.0.0",
     "cross-env": "^10.1.0",
     "css-loader": "7.1.2",

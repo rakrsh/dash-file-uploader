@@ -1,0 +1,8 @@
+:root {
+  --color-brand-primary: #3157a4;
+  --color-brand-content: #3157a4;
+}
+
+.sidebar-drawer {
+  min-width: 16rem;
+}
