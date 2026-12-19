@@ -42,6 +42,7 @@ include = [
   "/dash_file_uploader",
   "/tests",
   "/src",
+  "/examples",
   "/package.json",
   "/pnpm-lock.yaml",
   "/package-info.json",

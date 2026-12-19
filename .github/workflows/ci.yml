@@ -35,12 +35,15 @@ jobs:
         run: |
           uv sync --locked --group dev
           pnpm install --frozen-lockfile
+      - name: Install Cypress binary
+        run: pnpm exec cypress install
       - name: Frontend checks
         run: |
           pnpm lint
           pnpm typecheck
           pnpm test
           pnpm build
+          pnpm test:cypress
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium firefox webkit
       - name: Browser UI tests
