@@ -1,0 +1,440 @@
+"""Durable SQLite-backed upload sessions for the local storage profile."""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import IO
+
+from dash_file_uploader.config import UploaderConfig
+
+
+@dataclass(frozen=True, slots=True)
+class UploadFile:
+    file_id: str
+    filename: str
+    size: int
+    media_type: str | None
+    received_size: int
+    state: str
+    upload_ref: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class UploadSession:
+    session_id: str
+    owner: str
+    state: str
+    batch_id: str
+    created_at: int
+    updated_at: int
+    expires_at: int
+    files: tuple[UploadFile, ...]
+
+
+class UploadStore:
+    """SQLite session metadata plus server-generated local staging keys."""
+
+    def __init__(self, config: UploaderConfig) -> None:
+        self.config = config
+        if config.database_path is None:
+            raise RuntimeError("Uploader database path is not configured")
+        self.database_path = config.database_path
+        self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        (config.storage_root / "staging").mkdir(parents=True, exist_ok=True)
+        (config.storage_root / "completed").mkdir(parents=True, exist_ok=True)
+        self._local = threading.local()
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = getattr(self._local, "connection", None)
+        if connection is None:
+            connection = sqlite3.connect(
+                self.database_path,
+                timeout=30,
+                isolation_level=None,
+                check_same_thread=False,
+            )
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA busy_timeout = 30000")
+            self._local.connection = connection
+        return connection
+
+    def _initialize(self) -> None:
+        connection = self._connect()
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS upload_sessions (
+                session_id TEXT PRIMARY KEY,
+                owner TEXT NOT NULL,
+                state TEXT NOT NULL,
+                batch_id TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS upload_files (
+                file_id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES upload_sessions(session_id) ON DELETE CASCADE,
+                filename TEXT NOT NULL,
+                declared_size INTEGER NOT NULL,
+                media_type TEXT,
+                received_size INTEGER NOT NULL DEFAULT 0,
+                state TEXT NOT NULL,
+                upload_ref TEXT,
+                staging_path TEXT NOT NULL,
+                final_path TEXT
+            );
+
+            CREATE INDEX IF NOT EXISTS upload_sessions_expiry
+                ON upload_sessions(expires_at);
+            """
+        )
+
+    @staticmethod
+    def _now() -> int:
+        return int(datetime.now(UTC).timestamp())
+
+    def create(
+        self,
+        owner: str,
+        files: list[tuple[str, int, str | None]],
+        now: int | None = None,
+    ) -> UploadSession:
+        timestamp = self._now() if now is None else now
+        session_id = uuid.uuid4().hex
+        batch_id = uuid.uuid4().hex
+        expires_at = timestamp + self.config.limits.max_session_age_seconds
+        connection = self._connect()
+        active_sessions = connection.execute(
+            """
+            SELECT COUNT(DISTINCT session_id)
+            FROM upload_sessions
+            WHERE owner = ? AND state IN ('created', 'receiving')
+            """,
+            (owner,),
+        ).fetchone()[0]
+        if active_sessions >= self.config.limits.max_concurrent_transfers_per_user:
+            raise LookupError("LIMIT_EXCEEDED")
+
+        active_staging = connection.execute(
+            """
+            SELECT COALESCE(SUM(received_size), 0)
+            FROM upload_files
+            WHERE session_id IN (
+                SELECT session_id FROM upload_sessions
+                WHERE owner = ? AND state IN ('created', 'receiving')
+            )
+            """,
+            (owner,),
+        ).fetchone()[0]
+        if active_staging + sum(file_size for _, file_size, _ in files) > (
+            self.config.limits.max_staging_size_bytes_per_user
+        ):
+            raise LookupError("LIMIT_EXCEEDED")
+
+        with connection:
+            connection.execute(
+                """
+                INSERT INTO upload_sessions
+                    (session_id, owner, state, batch_id, created_at, updated_at, expires_at)
+                VALUES (?, ?, 'created', ?, ?, ?, ?)
+                """,
+                (session_id, owner, batch_id, timestamp, timestamp, expires_at),
+            )
+            for filename, size, media_type in files:
+                file_id = uuid.uuid4().hex
+                staging_path = self.config.storage_root / "staging" / session_id / f"{file_id}.part"
+                staging_path.parent.mkdir(parents=True, exist_ok=True)
+                staging_path.touch()
+                connection.execute(
+                    """
+                    INSERT INTO upload_files
+                        (file_id, session_id, filename, declared_size, media_type,
+                         received_size, state, staging_path)
+                    VALUES (?, ?, ?, ?, ?, 0, 'created', ?)
+                    """,
+                    (file_id, session_id, filename, size, media_type, str(staging_path)),
+                )
+
+        session = self.get(session_id)
+        if session is None:
+            raise LookupError("INTERNAL_ERROR")
+        return session
+
+    def get(self, session_id: str) -> UploadSession | None:
+        connection = self._connect()
+        row = connection.execute(
+            "SELECT * FROM upload_sessions WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+        if row is None:
+            return None
+
+        files = tuple(
+            UploadFile(
+                file_id=file_row["file_id"],
+                filename=file_row["filename"],
+                size=file_row["declared_size"],
+                media_type=file_row["media_type"],
+                received_size=file_row["received_size"],
+                state=file_row["state"],
+                upload_ref=file_row["upload_ref"],
+            )
+            for file_row in connection.execute(
+                """
+                SELECT file_id, filename, declared_size, media_type,
+                       received_size, state, upload_ref
+                FROM upload_files
+                WHERE session_id = ?
+                ORDER BY rowid
+                """,
+                (session_id,),
+            )
+        )
+        return UploadSession(
+            session_id=row["session_id"],
+            owner=row["owner"],
+            state=row["state"],
+            batch_id=row["batch_id"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+            expires_at=row["expires_at"],
+            files=files,
+        )
+
+    def get_file(self, session_id: str, file_id: str) -> UploadFile | None:
+        session = self.get(session_id)
+        if session is None:
+            return None
+        return next((file for file in session.files if file.file_id == file_id), None)
+
+    def staging_path(self, session_id: str, file_id: str) -> Path | None:
+        row = (
+            self._connect()
+            .execute(
+                """
+            SELECT staging_path
+            FROM upload_files
+            WHERE session_id = ? AND file_id = ?
+            """,
+                (session_id, file_id),
+            )
+            .fetchone()
+        )
+        return Path(row["staging_path"]) if row is not None else None
+
+    def append_chunk(
+        self,
+        session_id: str,
+        file_id: str,
+        offset: int,
+        chunk: IO[bytes],
+        now: int | None = None,
+    ) -> tuple[int, int]:
+        """Append a chunk and return (received size, staged size)."""
+        session = self.get(session_id)
+        if session is None:
+            raise LookupError("NOT_FOUND")
+        if session.state in {"cancelled", "expired", "failed", "completed"}:
+            raise LookupError("INVALID_STATE")
+        timestamp = self._now() if now is None else now
+        if timestamp >= session.expires_at:
+            self.expire(session_id, timestamp)
+            raise LookupError("UPLOAD_EXPIRED")
+
+        file = self.get_file(session_id, file_id)
+        if file is None:
+            raise LookupError("NOT_FOUND")
+        if file.state in {"cancelled", "failed", "completed"}:
+            raise LookupError("INVALID_STATE")
+
+        staging_path = self.staging_path(session_id, file_id)
+        if staging_path is None:
+            raise LookupError("NOT_FOUND")
+        if offset != file.received_size:
+            raise LookupError("INVALID_REQUEST")
+
+        limit = self.config.limits
+        if file.received_size >= file.size:
+            raise LookupError("LIMIT_EXCEEDED")
+
+        received = file.received_size
+        staging_path.parent.mkdir(parents=True, exist_ok=True)
+        with staging_path.open("ab") as destination:
+            remaining = min(limit.max_request_size_bytes, file.size - received)
+            copied = 0
+            while copied < remaining:
+                data = chunk.read(min(64 * 1024, remaining - copied))
+                if not data:
+                    break
+                destination.write(data)
+                copied += len(data)
+
+        received += copied
+        timestamp = self._now() if now is None else now
+        connection = self._connect()
+        with connection:
+            connection.execute(
+                """
+                UPDATE upload_files
+                SET received_size = ?, state = 'receiving'
+                WHERE session_id = ? AND file_id = ?
+                """,
+                (received, session_id, file_id),
+            )
+            connection.execute(
+                """
+                UPDATE upload_sessions
+                SET state = 'receiving', updated_at = ?, expires_at = ?
+                WHERE session_id = ?
+                """,
+                (
+                    timestamp,
+                    timestamp + limit.idle_timeout_seconds,
+                    session_id,
+                ),
+            )
+        return received, copied
+
+    def finalize(self, session_id: str, file_id: str, now: int | None = None) -> UploadFile:
+        session = self.get(session_id)
+        if session is None:
+            raise LookupError("NOT_FOUND")
+        if session.state in {"cancelled", "expired", "failed"}:
+            raise LookupError("INVALID_STATE")
+        timestamp = self._now() if now is None else now
+        if timestamp >= session.expires_at:
+            self.expire(session_id, timestamp)
+            raise LookupError("UPLOAD_EXPIRED")
+
+        file = self.get_file(session_id, file_id)
+        if file is None:
+            raise LookupError("NOT_FOUND")
+        if file.state == "completed":
+            if file.upload_ref is None:
+                raise LookupError("INTERNAL_ERROR")
+            return file
+        staging_path = self.staging_path(session_id, file_id)
+        if staging_path is None:
+            raise LookupError("NOT_FOUND")
+        if not staging_path.is_file():
+            raise LookupError("INTEGRITY_FAILED")
+        actual_size = staging_path.stat().st_size
+        if actual_size != file.size or file.received_size != file.size:
+            raise LookupError("INTEGRITY_FAILED")
+
+        upload_ref = uuid.uuid4().hex
+        final_path = self.config.storage_root / "completed" / f"{upload_ref}.bin"
+        final_path.parent.mkdir(parents=True, exist_ok=True)
+        staging_path.replace(final_path)
+
+        connection = self._connect()
+        with connection:
+            connection.execute(
+                """
+                UPDATE upload_files
+                SET state = 'completed', upload_ref = ?, final_path = ?
+                WHERE session_id = ? AND file_id = ?
+                """,
+                (upload_ref, str(final_path), session_id, file_id),
+            )
+            connection.execute(
+                """
+                UPDATE upload_sessions
+                SET updated_at = ?, expires_at = ?
+                WHERE session_id = ?
+                """,
+                (
+                    timestamp,
+                    timestamp + self.config.limits.idle_timeout_seconds,
+                    session_id,
+                ),
+            )
+
+        completed = self.get(session_id)
+        if completed is None:
+            raise LookupError("INTERNAL_ERROR")
+        if all(item.state == "completed" for item in completed.files):
+            connection.execute(
+                """
+                UPDATE upload_sessions
+                SET state = 'completed', updated_at = ?
+                WHERE session_id = ?
+                """,
+                (timestamp, session_id),
+            )
+        completed_file = self.get_file(session_id, file_id)
+        if completed_file is None:
+            raise LookupError("INTERNAL_ERROR")
+        return completed_file
+
+    def cancel(self, session_id: str, now: int | None = None) -> None:
+        session = self.get(session_id)
+        if session is None:
+            raise LookupError("NOT_FOUND")
+        if session.state == "completed":
+            raise LookupError("INVALID_STATE")
+        timestamp = self._now() if now is None else now
+        connection = self._connect()
+        with connection:
+            connection.execute(
+                """
+                UPDATE upload_sessions
+                SET state = 'cancelled', updated_at = ?, expires_at = ?
+                WHERE session_id = ?
+                """,
+                (timestamp, timestamp, session_id),
+            )
+            connection.execute(
+                "UPDATE upload_files SET state = 'cancelled' WHERE session_id = ?",
+                (session_id,),
+            )
+
+    def expire(self, session_id: str, now: int | None = None) -> None:
+        timestamp = self._now() if now is None else now
+        connection = self._connect()
+        session = self.get(session_id)
+        if session is None:
+            return
+        with connection:
+            connection.execute(
+                "UPDATE upload_sessions SET state = 'expired', updated_at = ? WHERE session_id = ?",
+                (timestamp, session_id),
+            )
+            connection.execute(
+                "UPDATE upload_files SET state = 'expired' WHERE session_id = ?",
+                (session_id,),
+            )
+
+    def cleanup_expired(self, now: int | None = None) -> int:
+        timestamp = self._now() if now is None else now
+        connection = self._connect()
+        rows = connection.execute(
+            """
+            SELECT session_id, state
+            FROM upload_sessions
+            WHERE expires_at <= ? AND state != 'completed'
+            """,
+            (timestamp,),
+        ).fetchall()
+        removed = 0
+        for row in rows:
+            session_id = row["session_id"]
+            state = row["state"]
+            staging_dir = self.config.storage_root / "staging" / session_id
+            if staging_dir.exists():
+                for path in staging_dir.iterdir():
+                    if path.is_file():
+                        path.unlink()
+                        removed += 1
+                staging_dir.rmdir()
+            if state != "cancelled":
+                self.expire(session_id, timestamp)
+        return removed

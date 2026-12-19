@@ -30,8 +30,9 @@ This is an initial decision register. “Proposed” is not approval. The projec
 
 ### ADR-004 — Transport protocol
 
-- **Status:** Open; blocks production implementation.
+- **Status:** Partially accepted for the first local-profile implementation.
 - **Options:** single multipart request; resumable protocol/service; direct-to-object-storage multipart; a deliberately designed application chunk API.
+- **Initial decision:** for the selected local shared-volume profile, implement a server-session-oriented offset chunk API with SQLite metadata and bounded request sizes. This is a first-release foundation, not the mature resume protocol promised by browser reload and multi-worker guarantees until browser/restart/concurrency integration tests are complete.
 - **Decision criteria:** maximum file size, restart/resume need, proxy limits, multi-worker deployment, storage backend, operating burden, and integrity requirements.
 - **Accepted requirement:** Uploads must resume after network interruption, browser reload, application/process restart, and requests reaching a different worker.
 - **Proposed direction:** Given the accepted resume requirement, prefer a mature resumable protocol/service; avoid recreating a custom chunk protocol without a demonstrated need. Validate the choice against actual file-size and proxy limits before approval.

@@ -1,6 +1,10 @@
 """Python foundations for the Dash file uploader."""
 
-from dash_file_uploader.app import configure_uploader, get_uploader_config
+from dash_file_uploader.app import (
+    cleanup_expired_uploads,
+    configure_uploader,
+    get_uploader_config,
+)
 from dash_file_uploader.config import UploaderConfig, UploadLimits
 from dash_file_uploader.contracts import (
     CompletedFile,
@@ -17,6 +21,7 @@ __all__ = [
     "UploadLimits",
     "UploaderConfig",
     "configure_uploader",
+    "cleanup_expired_uploads",
     "get_uploader_config",
 ]
 
