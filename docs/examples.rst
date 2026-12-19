@@ -8,14 +8,15 @@ The repository includes two runnable Dash apps in ``examples/``:
 
 * ``basic_app.py`` shows the uploader with server-side authorization and
   upload limits configured.
-* ``callback_app.py`` additionally renders server-confirmed ``completedFiles``
-  in a Dash callback. This app is also used by the Cypress browser integration
-  tests.
+* ``callback_app.py`` additionally shows a concise accessible success message
+  from a Dash callback. It does not display raw upload metadata and is also
+  used by the Cypress browser integration tests.
 
 Run either from the repository root with ``uv run python -m examples.basic_app``
 or ``uv run python -m examples.callback_app``. Both use a fixed example
 identity and a temporary local storage directory for demonstration/testing
-only; replace the authorizer and storage configuration before deploying.
+only. They allow files up to 1 GiB and use 64 MiB chunks; replace the
+authorizer and storage configuration before deploying.
 
 Basic upload layout
 -------------------
@@ -32,9 +33,11 @@ usage guide, add the component to the layout:
            id="uploader",
            maxFileSize=10 * 1024 * 1024,
            maxFiles=3,
-           acceptedFileTypes=[".txt", ".pdf", "image/*"],
        )
    ])
+
+The picker accepts any file type by default. ``acceptedFileTypes`` is an
+optional browser-side filter, not server-side validation.
 
 The default configuration requires a host authorizer. An application that runs
 without one will receive HTTP authentication or authorization errors. The

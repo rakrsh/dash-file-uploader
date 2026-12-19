@@ -1,9 +1,10 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import Uppy from "@uppy/core";
 import Dashboard from "@uppy/dashboard";
 import "@uppy/core/css/style.css";
 import "@uppy/dashboard/css/style.css";
+import "./FileUploader.css";
 import {
   acceptedEvent,
   completedEvent,
@@ -167,6 +168,42 @@ function errorDetails(response) {
   }));
 }
 
+function uploadChunk(url, chunk, headers, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    Object.entries(headers).forEach(([name, value]) => {
+      xhr.setRequestHeader(name, value);
+    });
+    xhr.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable) {
+        onProgress(event.loaded);
+      }
+    });
+    xhr.addEventListener("load", () => {
+      resolve({
+        ok: xhr.status >= 200 && xhr.status < 300,
+        json: async () => JSON.parse(xhr.responseText)
+      });
+    });
+    xhr.addEventListener("error", () => reject(new Error("The upload request failed.")));
+    xhr.addEventListener("abort", () => reject(new Error("The upload request was cancelled.")));
+    xhr.send(chunk);
+  });
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let value = bytes;
+  let unitIndex = -1;
+  do {
+    value /= 1024;
+    unitIndex += 1;
+  } while (value >= 1024 && unitIndex < units.length - 1);
+  return `${value.toFixed(1)} ${units[unitIndex]}`;
+}
+
 /** A secure, resumable file upload component backed by Dash server sessions. */
 export default function FileUploader(props) {
   const {
@@ -182,6 +219,7 @@ export default function FileUploader(props) {
   } = props;
   const targetRef = useRef(null);
   const uppyRef = useRef(null);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const activeSessionsRef = useRef(new Map());
   const eventHistoryRef = useRef([]);
   const completedHistoryRef = useRef([]);
@@ -221,6 +259,20 @@ export default function FileUploader(props) {
     uppy.on("upload", async (_uploadId, filesToUpload) => {
       const batchId = makeId("batch");
       const files = filesToUpload;
+      const totalBytes = files.reduce((total, file) => total + file.size, 0);
+      const progressByFile = new Map(files.map((file) => [file.id, 0]));
+      let activeFilename = files[0]?.name || "";
+      const updateProgress = (phase, file, fileBytes) => {
+        if (file) {
+          activeFilename = file.name;
+          if (typeof fileBytes === "number") {
+            progressByFile.set(file.id, Math.min(file.size, fileBytes));
+          }
+        }
+        const loaded = [...progressByFile.values()].reduce((total, size) => total + size, 0);
+        setUploadProgress({ activeFilename, loaded, phase, totalBytes });
+      };
+      updateProgress("uploading", files[0], 0);
       const eventId = makeId("event");
 
       const acceptedEvents = files.map((file) =>
@@ -267,6 +319,7 @@ export default function FileUploader(props) {
 
           if (!createResponse.ok) {
             const details = await errorDetails(createResponse);
+            updateProgress("failed");
             const failedEvents = files.map((file) =>
               failedEvent(
                 makeId("event"),
@@ -300,23 +353,30 @@ export default function FileUploader(props) {
             fileId: serverFile.fileId
           });
           let offset = Number(serverFile.receivedSize || 0);
+          updateProgress("preparing", file, offset);
 
           while (offset < file.size) {
             const end = Math.min(offset + 64 * 1024 * 1024, file.size);
             const chunk = file.data.slice(offset, end);
             const sha256 = await sha256Hex(chunk);
-            const chunkResponse = await fetch(
+            const chunkResponse = await uploadChunk(
               `${routePrefix}/sessions/${created.sessionId}/files/${serverFile.fileId}/chunks`,
-              {
-                method: "POST",
-                credentials: "same-origin",
-                headers: chunkHeaders(csrfHeaderName, csrfToken, offset, sha256),
-                body: chunk
+              chunk,
+              chunkHeaders(csrfHeaderName, csrfToken, offset, sha256),
+              (chunkLoaded) => {
+                const loaded = Math.min(file.size, offset + chunkLoaded);
+                updateProgress("uploading", file, loaded);
+                uppy.emit("upload-progress", {
+                  file,
+                  bytesUploaded: loaded,
+                  bytesTotal: file.size
+                });
               }
             );
 
             if (!chunkResponse.ok) {
               const details = await errorDetails(chunkResponse);
+              updateProgress("failed", file, offset);
               events.push(
                 failedEvent(
                   makeId("event"),
@@ -336,17 +396,14 @@ export default function FileUploader(props) {
 
             const chunkResult = await chunkResponse.json();
             offset = chunkResult.receivedSize;
-            uppy.emit("upload-progress", {
-              file,
-              bytesUploaded: offset,
-              bytesTotal: file.size
-            });
+            updateProgress("uploading", file, offset);
           }
 
           if (offset !== file.size) {
             continue;
           }
 
+          updateProgress("finalizing", file, offset);
           const finalizeResponse = await fetch(
             `${routePrefix}/sessions/${created.sessionId}/files/${serverFile.fileId}/finalize`,
             {
@@ -358,6 +415,7 @@ export default function FileUploader(props) {
 
           if (!finalizeResponse.ok) {
             const details = await errorDetails(finalizeResponse);
+            updateProgress("failed", file, offset);
             events.push(
               failedEvent(
                 makeId("event"),
@@ -379,10 +437,12 @@ export default function FileUploader(props) {
             size: finalized.size,
             mediaType: finalized.mediaType
           });
+          updateProgress("uploading", file, file.size);
           writeRecovery(routePrefix, file.id, null);
           events.push(completedEvent(makeId("event"), batchId, file.id));
         }
 
+        updateProgress(events.some((event) => event.status === "failed") ? "failed" : "completed");
         eventHistoryRef.current = [...eventHistoryRef.current, ...events];
         completedHistoryRef.current = [...completedHistoryRef.current, ...completedFiles];
         setProps({
@@ -391,6 +451,7 @@ export default function FileUploader(props) {
         });
         activeSessionsRef.current.delete(batchId);
       } catch (error) {
+        updateProgress("failed");
         const failedEvents = files.map((file) =>
           failedEvent(
             makeId("event"),
@@ -437,12 +498,66 @@ export default function FileUploader(props) {
     };
   }, [id, disabled, maxFileSize, maxFiles, acceptedFileTypes, routePrefix, csrfHeaderName, csrfToken]);
 
-  return React.createElement("div", {
-    id,
-    ref: targetRef,
-    "aria-label": "File uploader",
-    "aria-disabled": disabled
-  });
+  let progressElement = null;
+  if (uploadProgress) {
+    const total = Math.max(uploadProgress.totalBytes, 1);
+    const complete = uploadProgress.phase === "completed";
+    const max = complete ? total : total + 1;
+    const value = complete
+      ? total
+      : Math.min(uploadProgress.loaded, Math.max(total - 1, 0));
+    const percent = complete
+      ? 100
+      : Math.min(99, Math.floor((uploadProgress.loaded / total) * 100));
+    const status = {
+      uploading: `Uploading ${uploadProgress.activeFilename}`,
+      preparing: `Preparing ${uploadProgress.activeFilename}`,
+      finalizing: `Finalizing ${uploadProgress.activeFilename}`,
+      completed: "Upload complete",
+      failed: "Upload failed",
+      cancelled: "Upload cancelled"
+    }[uploadProgress.phase];
+    progressElement = React.createElement(
+      "div",
+      { className: "dash-file-uploader__progress" },
+      React.createElement("progress", {
+        "aria-label": "Upload progress",
+        className: "dash-file-uploader__progress-bar",
+        "data-testid": "upload-progress",
+        max,
+        value
+      }),
+      React.createElement(
+        "div",
+        { className: "dash-file-uploader__progress-details" },
+        React.createElement(
+          "span",
+          {
+            "aria-live": "polite",
+            "data-testid": "upload-progress-status",
+            role: "status"
+          },
+          status
+        ),
+        React.createElement(
+          "span",
+          null,
+          `${percent}% - ${formatBytes(uploadProgress.loaded)} of ${formatBytes(uploadProgress.totalBytes)}`
+        )
+      )
+    );
+  }
+
+  return React.createElement(
+    "div",
+    { className: "dash-file-uploader", id },
+    React.createElement("div", {
+      ref: targetRef,
+      "aria-label": "File uploader",
+      "aria-disabled": disabled
+    }),
+    progressElement
+  );
 }
 
 FileUploader.propTypes = {
@@ -454,7 +569,7 @@ FileUploader.propTypes = {
   maxFileSize: PropTypes.number,
   /** Maximum number of files shown in browser restrictions. */
   maxFiles: PropTypes.number,
-  /** Browser accepted-file-type hints. */
+  /** Optional browser filter; omit or pass [] to allow any file type. This does not validate server-side content. */
   acceptedFileTypes: PropTypes.arrayOf(PropTypes.string),
   /** Base URL for the app-scoped upload API. */
   routePrefix: PropTypes.string,

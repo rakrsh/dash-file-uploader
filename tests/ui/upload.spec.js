@@ -29,7 +29,7 @@ test("uploads a text file and reports completed metadata", async ({ page }) => {
 
   await sessionCreated;
   await finalized;
-  await expect(page.getByText("dash-file-uploader-ui-test.txt")).toBeVisible();
+  await expect(page.getByText("dash-file-uploader-ui-test.txt", { exact: true })).toBeVisible();
 });
 
 test("restores a selected file after reload", async ({ page, browserName }) => {

@@ -1,0 +1,18 @@
+.dash-file-uploader__progress {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 0.75rem;
+}
+
+.dash-file-uploader__progress-bar {
+  accent-color: #2563eb;
+  height: 0.75rem;
+  width: 100%;
+}
+
+.dash-file-uploader__progress-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  justify-content: space-between;
+}

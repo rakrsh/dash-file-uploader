@@ -1,6 +1,5 @@
 """Reusable Dash apps for manual and automated uploader integration testing."""
 
-import json
 import tempfile
 import uuid
 from pathlib import Path
@@ -16,6 +15,15 @@ from dash_file_uploader import (
 )
 
 MIB = 1024**2
+GIB = 1024**3
+
+
+def _completion_message(files: list[dict[str, object]] | None) -> str:
+    count = len(files or [])
+    if count == 0:
+        return ""
+    noun = "file" if count == 1 else "files"
+    return f"{count} {noun} uploaded successfully."
 
 
 def _authorize(request: Request, operation: str, owner: str | None) -> str | None:
@@ -41,9 +49,9 @@ def create_sample_app(
             database_path=root / "sessions.sqlite3",
             authorizer=_authorize,
             limits=UploadLimits(
-                max_file_size_bytes=MIB,
-                max_request_size_bytes=256 * 1024,
-                max_batch_size_bytes=3 * MIB,
+                max_file_size_bytes=GIB,
+                max_request_size_bytes=64 * MIB,
+                max_batch_size_bytes=3 * GIB,
             ),
         ),
     )
@@ -51,17 +59,22 @@ def create_sample_app(
         html.H1("Dash file uploader example"),
         FileUploader(
             id="uploader",
-            maxFileSize=MIB,
+            maxFileSize=GIB,
             maxFiles=3,
-            acceptedFileTypes=[".txt", ".csv", ".pdf"],
         ),
     ]
     if show_callback:
-        children.append(html.Pre(id="upload-result", **{"data-testid": "upload-result"}))
+        children.append(
+            html.Div(
+                id="upload-result",
+                role="status",
+                **{"aria-live": "polite", "data-testid": "upload-result"},
+            )
+        )
         app.callback(
             Output("upload-result", "children"),
             Input("uploader", "completedFiles"),
-        )(lambda files: json.dumps(files or [], sort_keys=True))
+        )(_completion_message)
 
     app.layout = html.Div(children)
     return app

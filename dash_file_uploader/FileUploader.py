@@ -30,7 +30,8 @@ Keyword arguments:
     Unique Dash component identifier.
 
 - acceptedFileTypes (list of strings; optional):
-    Browser accepted-file-type hints.
+    Optional browser filter; omit or pass [] to allow any file type.
+    This does not validate server-side content.
 
 - completedFiles (list of dicts; optional):
     Cumulative server-confirmed completed-file references and safe
