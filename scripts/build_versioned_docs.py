@@ -2,8 +2,8 @@ import json
 import re
 import shutil
 import subprocess
-from subprocess import CalledProcessError
 from pathlib import Path
+from subprocess import CalledProcessError
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / "docs" / "_build" / "html"

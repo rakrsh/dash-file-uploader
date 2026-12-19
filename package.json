@@ -2,7 +2,7 @@
   "name": "dash-file-uploader",
   "private": true,
   "scripts": {
-    "build": "webpack --mode production && cross-env NODE_PATH=./node_modules dash-generate-components ./src/lib/components dash_file_uploader -p package-info.json && node scripts/write-package-info.js",
+    "build": "webpack --mode production && cross-env NODE_PATH=./node_modules uv run dash-generate-components ./src/lib/components dash_file_uploader -p package-info.json && node scripts/write-package-info.js",
     "lint": "eslint src",
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "test": "vitest run src/lib",
