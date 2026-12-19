@@ -75,3 +75,38 @@ Browser restrictions
 ``maxFileSize``, ``maxFiles``, and ``acceptedFileTypes`` are browser feedback
 only. The server independently enforces upload limits and must remain the
 authoritative policy boundary.
+
+Default server limits
+---------------------
+
+``UploadLimits`` starts with the following policy ceilings. An application may
+lower them, but cannot raise them:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Limit
+     - Default maximum
+   * - One file
+     - 5 GiB
+   * - One chunk/request body
+     - 64 MiB
+   * - Files per batch
+     - 10
+   * - Total bytes per batch
+     - 10 GiB
+   * - Concurrent transfers per user
+     - 3
+   * - Staged bytes per user
+     - 10 GiB
+   * - Idle session lifetime
+     - 24 hours
+   * - Maximum session age
+     - 7 days
+
+The component sends chunks no larger than the request limit. The reverse
+proxy/server request-body limit must allow at least that many bytes (64 MiB
+with defaults). Browser ``maxFileSize`` is a user-interface restriction; set
+the server-side ``UploadLimits`` as well because clients can bypass browser
+checks. Limits are per configured Dash app, and actual disk capacity and
+deployment-level quotas must also be considered.

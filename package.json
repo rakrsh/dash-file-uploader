@@ -7,6 +7,7 @@
     "typecheck": "tsc -p jsconfig.json --noEmit",
     "test": "vitest run src/lib",
     "test:ui": "playwright test",
+    "test:cypress": "node scripts/run_cypress.cjs",
     "docs:build": "node scripts/generate_docs_reference.mjs && uv run python scripts/build_versioned_docs.py",
     "docs:build:single": "node scripts/generate_docs_reference.mjs && uv run sphinx-build -W -b html docs docs/_build/html"
   },
@@ -23,6 +24,7 @@
     "@babel/preset-react": "7.28.5",
     "@playwright/test": "^1.66.1",
     "babel-loader": "10.0.0",
+    "cypress": "^15.8.0",
     "cross-env": "^10.1.0",
     "css-loader": "7.1.2",
     "eslint": "9.39.2",

@@ -45,8 +45,9 @@ configure_uploader(
 The authorizer is mandatory for production use. It is invoked for session
 creation and every status, transfer, finalize, cancel, and cleanup operation.
 The returned identifier is the server's opaque owner reference. The package
-does not infer identity from a cookie, header, session ID, filename, upload ID,
-or completion reference.
+does not infer identity from a cookie or header; the authorizer must read
+identity from the host application's trusted authentication context. Session
+IDs, filenames, upload IDs, and completion references are never identities.
 
 ### HTTP contract
 
@@ -101,6 +102,9 @@ server-confirmed references.
 
 ## Dash component
 
+After configuring the app-scoped API and authorizer as shown above, add the
+component to the layout:
+
 ```python
 from dash import Dash
 import dash_file_uploader
@@ -118,6 +122,28 @@ app.layout = dash_file_uploader.FileUploader(
 `resolve_completed_file(app, upload_ref, principal)` before performing
 application-specific work with a completed upload.
 
+## Upload limits
+
+The default server policy allows files up to **5 GiB**, chunks/request bodies
+up to **64 MiB**, up to **10 files** and **10 GiB total** per batch, and up to
+**10 GiB of staged data per user**. At most **3 concurrent transfers per user**
+are allowed. Staging sessions expire after 24 hours idle and have a 7-day
+maximum lifetime. Applications can lower these values with `UploadLimits`;
+they cannot raise the approved defaults. Configure the reverse proxy to accept
+at least a 64 MiB request body. Browser component limits are only UI feedback;
+the server-side policy is authoritative.
+
+## Sample apps and browser tests
+
+Run `uv run python -m examples.basic_app` for a basic upload app or
+`uv run python -m examples.callback_app` to see server-confirmed upload results
+in a Dash callback. These examples use a fixed development identity and
+temporary storage; they are not production authentication configuration.
+
+Install frontend dependencies with `pnpm install --frozen-lockfile`, then run
+`pnpm test:cypress` for Cypress-based browser integration tests. The Cypress
+suite starts the callback sample app automatically.
+
 ## Foundation API
 
 The approved first-release limits are available through `UploadLimits`. An
@@ -129,7 +155,7 @@ contract. Completion references are opaque identifiers, not credentials.
 
 ## Development
 
-Requires Python 3.11–3.14 and `uv`:
+Requires Python 3.11–3.15 and `uv`:
 
 ```powershell
 uv sync --locked --group dev
@@ -138,6 +164,7 @@ uv run ruff format --check .
 uv run mypy
 uv run pytest
 uv build
+```
 
 Frontend unit tests and build:
 
@@ -154,6 +181,7 @@ Browser UI tests:
 ```powershell
 pnpm exec playwright install chromium
 pnpm test:ui
+pnpm test:cypress
 ```
 
 Documentation:
@@ -162,9 +190,9 @@ Documentation:
 uv sync --locked --group dev --group docs
 pnpm docs:build:single
 ```
-```
 
 See [the blueprint](blueprint/README.md) for the architecture, security
-requirements, remaining transport/deployment decisions, and implementation
-roadmap. Upload protocol and deployment-specific storage/auth integrations are
-intentionally not implemented until the required decisions are finalized.
+requirements, and implementation roadmap. The HTTP upload protocol and local
+shared-filesystem/SQLite profile are implemented; deployment-specific identity,
+CSRF, proxy, storage, and cleanup configuration remain the host application's
+responsibility.
