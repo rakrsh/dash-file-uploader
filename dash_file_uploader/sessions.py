@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 import threading
 import uuid
@@ -34,6 +35,16 @@ class UploadSession:
     updated_at: int
     expires_at: int
     files: tuple[UploadFile, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedCompletedFile:
+    owner: str
+    upload_ref: str
+    batch_id: str
+    filename: str
+    size: int
+    media_type: str | None
 
 
 class UploadStore:
@@ -94,6 +105,14 @@ class UploadStore:
 
             CREATE INDEX IF NOT EXISTS upload_sessions_expiry
                 ON upload_sessions(expires_at);
+
+            CREATE TABLE IF NOT EXISTS upload_chunks (
+                file_id TEXT NOT NULL REFERENCES upload_files(file_id) ON DELETE CASCADE,
+                chunk_offset INTEGER NOT NULL,
+                chunk_length INTEGER NOT NULL,
+                sha256 TEXT,
+                PRIMARY KEY (file_id, chunk_offset)
+            );
             """
         )
 
@@ -110,7 +129,7 @@ class UploadStore:
         timestamp = self._now() if now is None else now
         session_id = uuid.uuid4().hex
         batch_id = uuid.uuid4().hex
-        expires_at = timestamp + self.config.limits.max_session_age_seconds
+        expires_at = timestamp + self.config.limits.idle_timeout_seconds
         connection = self._connect()
         active_sessions = connection.execute(
             """
@@ -236,6 +255,7 @@ class UploadStore:
         file_id: str,
         offset: int,
         chunk: IO[bytes],
+        sha256: str | None = None,
         now: int | None = None,
     ) -> tuple[int, int]:
         """Append a chunk and return (received size, staged size)."""
@@ -248,6 +268,9 @@ class UploadStore:
         if timestamp >= session.expires_at:
             self.expire(session_id, timestamp)
             raise LookupError("UPLOAD_EXPIRED")
+        if timestamp - session.created_at >= self.config.limits.max_session_age_seconds:
+            self.expire(session_id, timestamp)
+            raise LookupError("UPLOAD_EXPIRED")
 
         file = self.get_file(session_id, file_id)
         if file is None:
@@ -258,29 +281,64 @@ class UploadStore:
         staging_path = self.staging_path(session_id, file_id)
         if staging_path is None:
             raise LookupError("NOT_FOUND")
-        if offset != file.received_size:
-            raise LookupError("INVALID_REQUEST")
 
         limit = self.config.limits
-        if file.received_size >= file.size:
-            raise LookupError("LIMIT_EXCEEDED")
-
-        received = file.received_size
-        staging_path.parent.mkdir(parents=True, exist_ok=True)
-        with staging_path.open("ab") as destination:
-            remaining = min(limit.max_request_size_bytes, file.size - received)
-            copied = 0
-            while copied < remaining:
-                data = chunk.read(min(64 * 1024, remaining - copied))
-                if not data:
-                    break
-                destination.write(data)
-                copied += len(data)
-
-        received += copied
-        timestamp = self._now() if now is None else now
         connection = self._connect()
-        with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            if offset != file.received_size:
+                existing = connection.execute(
+                    """
+                    SELECT chunk_length, sha256
+                    FROM upload_chunks
+                    WHERE file_id = ? AND chunk_offset = ?
+                    """,
+                    (file_id, offset),
+                ).fetchone()
+                if existing is not None:
+                    if (
+                        sha256 is not None
+                        and existing["sha256"] is not None
+                        and existing["sha256"].lower() != sha256.lower()
+                    ):
+                        raise LookupError("INVALID_REQUEST")
+                    if sha256 is not None and existing["sha256"] is None:
+                        connection.execute(
+                            """
+                            UPDATE upload_chunks
+                            SET sha256 = ?
+                            WHERE file_id = ? AND chunk_offset = ?
+                            """,
+                            (sha256, file_id, offset),
+                        )
+                    connection.execute("COMMIT")
+                    return file.received_size, 0
+                raise LookupError("INVALID_REQUEST")
+
+            if file.received_size >= file.size:
+                raise LookupError("LIMIT_EXCEEDED")
+
+            received = file.received_size
+            staging_path.parent.mkdir(parents=True, exist_ok=True)
+            digest = hashlib.sha256()
+            with staging_path.open("ab") as destination:
+                remaining = min(limit.max_request_size_bytes, file.size - received)
+                copied = 0
+                while copied < remaining:
+                    data = chunk.read(min(64 * 1024, remaining - copied))
+                    if not data:
+                        break
+                    digest.update(data)
+                    destination.write(data)
+                    copied += len(data)
+
+            received += copied
+            actual_digest = digest.hexdigest()
+            if sha256 is not None and sha256.lower() != actual_digest:
+                with staging_path.open("r+b") as staged:
+                    staged.truncate(file.received_size)
+                raise LookupError("INTEGRITY_FAILED")
+
             connection.execute(
                 """
                 UPDATE upload_files
@@ -301,7 +359,22 @@ class UploadStore:
                     session_id,
                 ),
             )
-        return received, copied
+            connection.execute(
+                """
+                INSERT INTO upload_chunks
+                    (file_id, chunk_offset, chunk_length, sha256)
+                VALUES (?, ?, ?, ?)
+                """,
+                (file_id, offset, copied, sha256),
+            )
+            connection.execute("COMMIT")
+            return received, copied
+        except LookupError:
+            connection.execute("ROLLBACK")
+            raise
+        except Exception:
+            connection.execute("ROLLBACK")
+            raise
 
     def finalize(self, session_id: str, file_id: str, now: int | None = None) -> UploadFile:
         session = self.get(session_id)
@@ -311,6 +384,9 @@ class UploadStore:
             raise LookupError("INVALID_STATE")
         timestamp = self._now() if now is None else now
         if timestamp >= session.expires_at:
+            self.expire(session_id, timestamp)
+            raise LookupError("UPLOAD_EXPIRED")
+        if timestamp - session.created_at >= self.config.limits.max_session_age_seconds:
             self.expire(session_id, timestamp)
             raise LookupError("UPLOAD_EXPIRED")
 
@@ -374,6 +450,31 @@ class UploadStore:
         if completed_file is None:
             raise LookupError("INTERNAL_ERROR")
         return completed_file
+
+    def resolve_completed(self, upload_ref: str) -> ResolvedCompletedFile | None:
+        row = (
+            self._connect()
+            .execute(
+                """
+                SELECT s.owner, s.batch_id, f.filename, f.declared_size, f.media_type
+                FROM upload_files f
+                JOIN upload_sessions s ON s.session_id = f.session_id
+                WHERE f.upload_ref = ? AND f.state = 'completed'
+                """,
+                (upload_ref,),
+            )
+            .fetchone()
+        )
+        if row is None:
+            return None
+        return ResolvedCompletedFile(
+            owner=row["owner"],
+            upload_ref=upload_ref,
+            batch_id=row["batch_id"],
+            filename=row["filename"],
+            size=row["declared_size"],
+            media_type=row["media_type"],
+        )
 
     def cancel(self, session_id: str, now: int | None = None) -> None:
         session = self.get(session_id)

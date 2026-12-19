@@ -10,6 +10,32 @@ permissions:
   contents: read
 
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "10.34.7"
+          run_install: false
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Frontend checks
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+      - name: Verify generated artifacts
+        run: git diff --exit-code -- dash_file_uploader/FileUploader.py dash_file_uploader/metadata.json dash_file_uploader/dash_file_uploader.min.js
+
   quality:
     runs-on: ubuntu-latest
     strategy:
@@ -38,9 +64,10 @@ jobs:
           uv run ruff format --check .
           uv run mypy
           uv run pytest
+          uv run pip-audit
 
   distributions:
-    needs: quality
+    needs: [quality, frontend]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

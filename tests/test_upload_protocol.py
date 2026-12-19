@@ -193,3 +193,50 @@ def test_two_apps_use_isolated_storage(tmp_path: Path) -> None:
     assert first.status_code == 201
     assert second.status_code == 201
     assert first.get_json()["sessionId"] != second.get_json()["sessionId"]
+
+
+def test_duplicate_chunk_is_idempotent(tmp_path: Path) -> None:
+    _, client = create_app(tmp_path)
+    created = client.post(
+        "/_dash_file_uploader/sessions",
+        json={"files": [{"filename": "report.bin", "size": 3}]},
+    )
+    payload = created.get_json()
+    session_id = payload["sessionId"]
+    file_id = payload["files"][0]["fileId"]
+    first = client.post(
+        f"/_dash_file_uploader/sessions/{session_id}/files/{file_id}/chunks",
+        data=b"abc",
+        headers={"Upload-Offset": "0"},
+    )
+    duplicate = client.post(
+        f"/_dash_file_uploader/sessions/{session_id}/files/{file_id}/chunks",
+        data=b"abc",
+        headers={"Upload-Offset": "0"},
+    )
+    assert first.status_code == 200
+    assert duplicate.status_code == 200
+    assert duplicate.get_json()["receivedSize"] == 3
+    assert duplicate.get_json()["chunkSize"] == 0
+
+
+def test_completed_reference_resolves_only_for_owner(tmp_path: Path) -> None:
+    _, client = create_app(tmp_path)
+    created = client.post(
+        "/_dash_file_uploader/sessions",
+        json={"files": [{"filename": "report.bin", "size": 3}]},
+    )
+    payload = created.get_json()
+    session_id = payload["sessionId"]
+    file_id = payload["files"][0]["fileId"]
+    client.post(
+        f"/_dash_file_uploader/sessions/{session_id}/files/{file_id}/chunks",
+        data=b"abc",
+        headers={"Upload-Offset": "0"},
+    )
+    finalized = client.post(f"/_dash_file_uploader/sessions/{session_id}/files/{file_id}/finalize")
+    upload_ref = finalized.get_json()["uploadRef"]
+
+    resolved = client.get(f"/_dash_file_uploader/files/{upload_ref}")
+    assert resolved.status_code == 200
+    assert resolved.get_json()["filename"] == "report.bin"

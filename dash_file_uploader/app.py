@@ -8,6 +8,7 @@ from dash import Dash
 from flask import jsonify, request
 
 from dash_file_uploader.config import UploaderConfig
+from dash_file_uploader.contracts import CompletedFile
 from dash_file_uploader.sessions import UploadStore
 
 _CONFIG_ATTRIBUTE = "_dash_file_uploader_config"
@@ -77,6 +78,24 @@ def _get_store(app: Dash) -> UploadStore:
 def cleanup_expired_uploads(app: Dash) -> int:
     """Remove expired staging data and mark abandoned sessions expired."""
     return _get_store(app).cleanup_expired()
+
+
+def resolve_completed_file(
+    app: Dash,
+    upload_ref: str,
+    principal: str,
+) -> CompletedFile | None:
+    """Resolve a server-confirmed reference only for its authorized owner."""
+    resolved = _get_store(app).resolve_completed(upload_ref)
+    if resolved is None or resolved.owner != principal:
+        return None
+    return CompletedFile(
+        upload_ref=resolved.upload_ref,
+        batch_id=resolved.batch_id,
+        filename=resolved.filename,
+        size=resolved.size,
+        media_type=resolved.media_type,
+    )
 
 
 def _valid_filename(filename: object) -> bool:
@@ -216,12 +235,18 @@ def _register_routes(app: Dash, config: UploaderConfig, store: UploadStore) -> N
         if offset + content_length > file.size:
             return _error("LIMIT_EXCEEDED", "The chunk would exceed the file size.", 413)
 
+        sha256 = request.headers.get("X-Upload-SHA256")
+        if sha256 is not None:
+            if len(sha256) != 64 or any(char not in "0123456789abcdefABCDEF" for char in sha256):
+                return _error("INVALID_REQUEST", "X-Upload-SHA256 is invalid.", 400)
+
         try:
             received, copied = store.append_chunk(
                 session_id,
                 file_id,
                 offset,
                 request.stream,
+                sha256,
             )
         except LookupError as error:
             return _lookup_error(str(error))
@@ -280,6 +305,24 @@ def _register_routes(app: Dash, config: UploaderConfig, store: UploadStore) -> N
         removed = store.cleanup_expired()
         return jsonify(removedStagingFiles=removed), 200
 
+    def resolve_file(upload_ref: str) -> tuple[Any, int]:
+        resolved = store.resolve_completed(upload_ref)
+        if resolved is None:
+            return _error("NOT_FOUND", "The completed file was not found.", 404)
+        principal = authorize("resolve", resolved.owner)
+        if principal != resolved.owner:
+            return _error("FORBIDDEN", "The upload operation is not allowed.", 403)
+        return (
+            jsonify(
+                uploadRef=resolved.upload_ref,
+                batchId=resolved.batch_id,
+                filename=resolved.filename,
+                size=resolved.size,
+                mediaType=resolved.media_type,
+            ),
+            200,
+        )
+
     server = app.server
     server.add_url_rule(
         f"{prefix}/sessions",
@@ -316,4 +359,10 @@ def _register_routes(app: Dash, config: UploaderConfig, store: UploadStore) -> N
         endpoint=f"dash_file_uploader_cleanup_{id(app)}",
         view_func=cleanup,
         methods=["POST"],
+    )
+    server.add_url_rule(
+        f"{prefix}/files/<upload_ref>",
+        endpoint=f"dash_file_uploader_resolve_{id(app)}",
+        view_func=resolve_file,
+        methods=["GET"],
     )

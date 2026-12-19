@@ -1,0 +1,37 @@
+{
+  "name": "dash-file-uploader",
+  "private": true,
+  "scripts": {
+    "build": "webpack --mode production && cross-env NODE_PATH=./node_modules dash-generate-components ./src/lib/components dash_file_uploader -p package-info.json && node scripts/write-package-info.js",
+    "lint": "eslint src",
+    "typecheck": "tsc -p jsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@uppy/core": "6.4.0",
+    "@uppy/dashboard": "6.0.4",
+    "prop-types": "15.8.1",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@babel/core": "7.28.5",
+    "@babel/preset-env": "7.28.5",
+    "@babel/preset-react": "7.28.5",
+    "babel-loader": "10.0.0",
+    "cross-env": "^10.1.0",
+    "css-loader": "7.1.2",
+    "eslint": "9.39.2",
+    "react-docgen": "^5.4.3",
+    "style-loader": "4.0.0",
+    "typescript": "5.9.3",
+    "vitest": "4.0.16",
+    "webpack": "5.104.1",
+    "webpack-cli": "6.0.1"
+  },
+  "engines": {
+    "node": ">=22 <25",
+    "pnpm": ">=10"
+  },
+  "packageManager": "pnpm@10.34.7"
+}
