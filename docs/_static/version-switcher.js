@@ -1,0 +1,1 @@
+/* Version switcher placeholder for stable release documentation builds. */

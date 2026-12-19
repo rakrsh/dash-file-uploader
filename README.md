@@ -138,6 +138,30 @@ uv run ruff format --check .
 uv run mypy
 uv run pytest
 uv build
+
+Frontend unit tests and build:
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+Browser UI tests:
+
+```powershell
+pnpm exec playwright install chromium
+pnpm test:ui
+```
+
+Documentation:
+
+```powershell
+uv sync --locked --group dev --group docs
+pnpm docs:build:single
+```
 ```
 
 See [the blueprint](blueprint/README.md) for the architecture, security

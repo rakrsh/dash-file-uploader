@@ -222,3 +222,8 @@ __marimo__/
 # Node modules
 node_modules/
 **/node_modules/
+
+# Documentation and browser tests
+docs/_build/
+test-results/
+playwright-report/

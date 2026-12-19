@@ -8,6 +8,11 @@ module.exports = {
     library: "dash_file_uploader",
     libraryTarget: "window"
   },
+  externals: {
+    react: "React",
+    "react-dom": "ReactDOM",
+    "prop-types": "PropTypes"
+  },
   module: {
     rules: [
       {
