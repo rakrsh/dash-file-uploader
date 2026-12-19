@@ -2,6 +2,7 @@ import json
 import re
 import shutil
 import subprocess
+from subprocess import CalledProcessError
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,11 +43,35 @@ def main() -> None:
     if OUTPUT_DIR.exists():
         shutil.rmtree(OUTPUT_DIR)
     OUTPUT_DIR.mkdir(parents=True)
-    subprocess.run(
-        ["sphinx-multiversion", "docs", str(OUTPUT_DIR)],
-        cwd=ROOT,
-        check=True,
-    )
+    try:
+        subprocess.run(
+            ["sphinx-multiversion", "docs", str(OUTPUT_DIR)],
+            cwd=ROOT,
+            check=True,
+        )
+    except (CalledProcessError, FileNotFoundError):
+        development_docs = OUTPUT_DIR / "dev"
+        subprocess.run(
+            [
+                "sphinx-build",
+                "-W",
+                "-b",
+                "html",
+                "docs",
+                str(development_docs),
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+        (OUTPUT_DIR / "index.html").write_text(
+            '<!doctype html><html lang="en"><meta charset="utf-8">'
+            '<meta http-equiv="refresh" content="0; url=dev/index.html">'
+            "<title>Dash File Uploader documentation</title>"
+            '<a href="dev/index.html">Open the development documentation</a>\n',
+            encoding="utf-8",
+        )
+        write_site_metadata()
+        return
 
     development_docs = OUTPUT_DIR / "main"
     if not development_docs.is_dir():
