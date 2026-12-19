@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 0.1.0b1
 
 ### Added
 
@@ -14,6 +14,6 @@
 
 ### Known limitations
 
-- The browser reload guarantee requires re-selecting the file and is not yet backed by browser-side session persistence.
-- Browser E2E coverage and load/performance benchmarks are not yet completed.
+- Browser reload recovery depends on IndexedDB availability and a user-confirmed Uppy restore.
+- Load/performance benchmarks are not yet completed for the full policy limits.
 - The first supported profile is a shared local filesystem plus SQLite; it is not an object-storage or dedicated-tus profile.

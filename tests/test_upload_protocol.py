@@ -1,11 +1,16 @@
+import hashlib
+import io
+import tracemalloc
 from collections.abc import Callable
 from pathlib import Path
+from threading import Barrier, Thread
 
 from dash import Dash
 from flask import Request
 from flask.testing import FlaskClient
 
 from dash_file_uploader import UploaderConfig, UploadLimits, configure_uploader
+from dash_file_uploader.sessions import UploadStore
 
 
 def allow_owner(request: Request, operation: str, owner: str | None) -> str | None:
@@ -240,3 +245,181 @@ def test_completed_reference_resolves_only_for_owner(tmp_path: Path) -> None:
     resolved = client.get(f"/_dash_file_uploader/files/{upload_ref}")
     assert resolved.status_code == 200
     assert resolved.get_json()["filename"] == "report.bin"
+
+
+def test_concurrent_finalize_is_idempotent(tmp_path: Path) -> None:
+    app, client = create_app(tmp_path)
+    del client
+    created = app.server.test_client().post(
+        "/_dash_file_uploader/sessions",
+        json={"files": [{"filename": "report.bin", "size": 3}]},
+    )
+    payload = created.get_json()
+    session_id = payload["sessionId"]
+    file_id = payload["files"][0]["fileId"]
+    app.server.test_client().post(
+        f"/_dash_file_uploader/sessions/{session_id}/files/{file_id}/chunks",
+        data=b"abc",
+        headers={"Upload-Offset": "0"},
+    )
+    barrier = Barrier(2)
+    responses: list[int] = []
+
+    def finalize() -> None:
+        barrier.wait()
+        response = app.server.test_client().post(
+            f"/_dash_file_uploader/sessions/{session_id}/files/{file_id}/finalize"
+        )
+        responses.append(response.status_code)
+
+    threads = [Thread(target=finalize) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+
+    assert responses.count(200) == 2
+
+
+def test_store_reopens_after_process_restart(tmp_path: Path) -> None:
+    app, client = create_app(tmp_path)
+    del client
+    config = app.extensions if hasattr(app, "extensions") else {}
+    del config
+    from dash_file_uploader.app import get_uploader_config
+
+    config = get_uploader_config(app)
+    first_store = UploadStore(config)
+    session = first_store.create("owner-1", [("report.bin", 3, None)])
+    file = session.files[0]
+    first_store.append_chunk(
+        session.session_id,
+        file.file_id,
+        0,
+        io.BytesIO(b"abc"),
+        hashlib.sha256(b"abc").hexdigest(),
+    )
+
+    reopened = UploadStore(config)
+    reopened_file = reopened.get_file(session.session_id, file.file_id)
+    assert reopened_file is not None
+    assert reopened_file.received_size == 3
+
+
+def test_other_principal_cannot_read_or_modify_session(tmp_path: Path) -> None:
+    def owner_authorizer(
+        request: Request,
+        operation: str,
+        owner: str | None,
+    ) -> str | None:
+        del operation
+        principal = request.headers.get("X-User-ID")
+        if principal is None:
+            return None
+        if owner is not None and principal != owner:
+            return None
+        return principal
+
+    app = Dash(__name__)
+    app.layout = []
+    configure_uploader(
+        app,
+        UploaderConfig(
+            storage_root=tmp_path / "storage",
+            database_path=tmp_path / "sessions.sqlite3",
+            authorizer=owner_authorizer,
+        ),
+    )
+    client = app.server.test_client()
+    created = client.post(
+        "/_dash_file_uploader/sessions",
+        json={"files": [{"filename": "report.bin", "size": 3}]},
+        headers={"X-User-ID": "owner-a"},
+    )
+    assert created.status_code == 201
+    payload = created.get_json()
+    session_id = payload["sessionId"]
+
+    status = client.get(
+        f"/_dash_file_uploader/sessions/{session_id}",
+        headers={"X-User-ID": "owner-b"},
+    )
+    cancel = client.post(
+        f"/_dash_file_uploader/sessions/{session_id}/cancel",
+        headers={"X-User-ID": "owner-b"},
+    )
+    assert status.status_code == 403
+    assert cancel.status_code == 403
+
+
+def test_origin_and_csrf_authorizer_denies_cross_origin_request(tmp_path: Path) -> None:
+    def same_origin_authorizer(
+        request: Request,
+        operation: str,
+        owner: str | None,
+    ) -> str | None:
+        del operation, owner
+        origin = request.headers.get("Origin")
+        csrf = request.headers.get("X-CSRF-Token")
+        if origin not in {None, "https://app.example"} or csrf != "valid-token":
+            return None
+        return "owner-1"
+
+    app = Dash(__name__)
+    app.layout = []
+    configure_uploader(
+        app,
+        UploaderConfig(
+            storage_root=tmp_path / "storage",
+            database_path=tmp_path / "sessions.sqlite3",
+            authorizer=same_origin_authorizer,
+        ),
+    )
+    client = app.server.test_client()
+    response = client.post(
+        "/_dash_file_uploader/sessions",
+        json={"files": [{"filename": "report.bin", "size": 3}]},
+        headers={
+            "Origin": "https://attacker.example",
+            "X-CSRF-Token": "invalid-token",
+        },
+    )
+    assert response.status_code == 401
+
+
+def test_chunk_transfer_streams_with_bounded_memory(tmp_path: Path) -> None:
+    app = Dash(__name__)
+    app.layout = []
+    configure_uploader(
+        app,
+        UploaderConfig(
+            limits=UploadLimits(
+                max_file_size_bytes=1024 * 1024,
+                max_request_size_bytes=64 * 1024,
+                max_batch_size_bytes=1024 * 1024,
+            ),
+            storage_root=tmp_path / "storage",
+            database_path=tmp_path / "sessions.sqlite3",
+            authorizer=allow_owner,
+        ),
+    )
+    from dash_file_uploader.app import get_uploader_config
+
+    store = UploadStore(get_uploader_config(app))
+    session = store.create("owner-1", [("large.bin", 1024 * 1024, None)])
+    file = session.files[0]
+    payload = b"x" * (1024 * 1024)
+    tracemalloc.start()
+    received = 0
+    for offset in range(0, len(payload), 64 * 1024):
+        received, _ = store.append_chunk(
+            session.session_id,
+            file.file_id,
+            offset,
+            io.BytesIO(payload[offset : offset + 64 * 1024]),
+        )
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    assert received == 1024 * 1024
+    assert peak < 8 * 1024 * 1024

@@ -4,11 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dash-file-uploader"
-version = "0.1.0"
+version = "0.1.0b1"
 description = "Secure chunked file upload component for Plotly Dash."
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.11,<3.15"
+requires-python = ">=3.11,<4"
 dependencies = ["dash>=3.0,<5.0"]
 classifiers = [
   "Framework :: Dash",
@@ -16,6 +16,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
 ]
 
 [dependency-groups]

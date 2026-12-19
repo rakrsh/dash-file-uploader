@@ -10,6 +10,7 @@ A secure, app-scoped file-upload component for Plotly Dash.
    guide
    examples
    deployment
+   operations
    migration
 
 .. toctree::

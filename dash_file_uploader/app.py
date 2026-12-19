@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from dash import Dash
@@ -13,9 +14,18 @@ from dash_file_uploader.sessions import UploadStore
 
 _CONFIG_ATTRIBUTE = "_dash_file_uploader_config"
 _STORE_ATTRIBUTE = "_dash_file_uploader_store"
+LOGGER = logging.getLogger("dash_file_uploader")
 
 
 def _error(code: str, message: str, status: int, retryable: bool = False) -> tuple[Any, int]:
+    LOGGER.warning(
+        "upload_rejected",
+        extra={
+            "upload_error_code": code,
+            "upload_http_status": status,
+            "upload_retryable": retryable,
+        },
+    )
     return (
         jsonify(
             code=code,
@@ -158,6 +168,10 @@ def _register_routes(app: Dash, config: UploaderConfig, store: UploadStore) -> N
             session = store.create(owner, files)
         except LookupError as error:
             return _lookup_error(str(error))
+        LOGGER.info(
+            "upload_session_created",
+            extra={"upload_session_id": session.session_id},
+        )
         return (
             jsonify(
                 sessionId=session.session_id,
@@ -274,6 +288,14 @@ def _register_routes(app: Dash, config: UploaderConfig, store: UploadStore) -> N
             return _lookup_error(str(error))
         if file.upload_ref is None:
             return _error("INTERNAL_ERROR", "The upload could not be completed.", 500)
+        LOGGER.info(
+            "upload_file_completed",
+            extra={
+                "upload_session_id": session_id,
+                "upload_file_id": file_id,
+                "upload_ref": file.upload_ref,
+            },
+        )
         return (
             jsonify(
                 uploadRef=file.upload_ref,
@@ -296,6 +318,10 @@ def _register_routes(app: Dash, config: UploaderConfig, store: UploadStore) -> N
             store.cancel(session_id)
         except LookupError as error:
             return _lookup_error(str(error))
+        LOGGER.info(
+            "upload_session_cancelled",
+            extra={"upload_session_id": session_id},
+        )
         return jsonify(sessionId=session_id, state="cancelled"), 200
 
     def cleanup() -> tuple[Any, int]:
@@ -303,6 +329,10 @@ def _register_routes(app: Dash, config: UploaderConfig, store: UploadStore) -> N
         if owner is None:
             return _error("FORBIDDEN", "Cleanup is not allowed.", 403)
         removed = store.cleanup_expired()
+        LOGGER.info(
+            "upload_cleanup_completed",
+            extra={"removed_staging_files": removed},
+        )
         return jsonify(removedStagingFiles=removed), 200
 
     def resolve_file(upload_ref: str) -> tuple[Any, int]:
