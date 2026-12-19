@@ -1,7 +1,7 @@
 const path = require("path");
 
 module.exports = {
-  entry: path.resolve(__dirname, "src/lib/index.js"),
+  entry: "./src/lib/index.js",
   output: {
     path: path.resolve(__dirname, "dash_file_uploader"),
     filename: "dash_file_uploader.min.js",
