@@ -1,6 +1,12 @@
 """Validated, conservative server-side upload policy defaults."""
 
-from dataclasses import dataclass
+import tempfile
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from flask import Request
 
 GIB = 1024**3
 MIB = 1024**2
@@ -59,6 +65,36 @@ class UploadLimits:
 
 @dataclass(frozen=True, slots=True)
 class UploaderConfig:
-    """Immutable configuration for one Dash app."""
+    """Immutable configuration for one Dash app.
+
+    ``authorizer`` receives the Flask request, operation name, and existing
+    session owner (``None`` for session creation). It returns an opaque owner
+    identifier when the operation is allowed and ``None`` when it is denied.
+    """
 
     limits: UploadLimits = UploadLimits()
+    storage_root: Path = field(
+        default_factory=lambda: (
+            Path(tempfile.gettempdir()) / "dash-file-uploader" / uuid.uuid4().hex
+        )
+    )
+    database_path: Path | None = None
+    route_prefix: str = "/_dash_file_uploader"
+    authorizer: Callable[[Request, str, str | None], str | None] | None = None
+
+    def __post_init__(self) -> None:
+        storage_root = Path(self.storage_root).expanduser().resolve()
+        object.__setattr__(self, "storage_root", storage_root)
+
+        if self.database_path is None:
+            database_path = storage_root / "sessions.sqlite3"
+        else:
+            database_path = Path(self.database_path).expanduser().resolve()
+        object.__setattr__(self, "database_path", database_path)
+
+        prefix = self.route_prefix.strip()
+        if not prefix.startswith("/") or prefix == "/":
+            raise ValueError("route_prefix must start with '/' and cannot be '/'")
+        if any(char.isspace() for char in prefix):
+            raise ValueError("route_prefix cannot contain whitespace")
+        object.__setattr__(self, "route_prefix", prefix.rstrip("/"))

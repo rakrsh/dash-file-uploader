@@ -1,30 +1,111 @@
 # dash-file-uploader
 
-A secure file-upload component for Plotly Dash. The repository currently
-contains the Python package foundation and callback data contracts; it does not
-yet expose upload endpoints or transfer files.
+A secure file-upload component for Plotly Dash.
+
+## First-release local storage profile
+
+The implemented profile stores authoritative session metadata in SQLite and
+uploaded data on a configured shared filesystem or volume. It is suitable for
+one or more application workers that share the same storage and database.
+Application instances may not share in-process state only; SQLite and the
+storage root must be shared by every worker.
+
+Configuration is app-scoped:
+
+```python
+from pathlib import Path
+
+from dash import Dash
+from flask import Request
+
+from dash_file_uploader import UploaderConfig, configure_uploader
+
+
+def authorize(request: Request, operation: str, owner: str | None) -> str | None:
+    principal = request.headers.get("X-User-ID")
+    if principal is None:
+        return None
+    if owner is not None and principal != owner:
+        return None
+    return principal
+
+
+app = Dash(__name__)
+app.layout = []
+configure_uploader(
+    app,
+    UploaderConfig(
+        storage_root=Path("/srv/dash-uploads"),
+        database_path=Path("/srv/dash-uploads/sessions.sqlite3"),
+        authorizer=authorize,
+    ),
+)
+```
+
+The authorizer is mandatory for production use. It is invoked for session
+creation and every status, transfer, finalize, cancel, and cleanup operation.
+The returned identifier is the server's opaque owner reference. The package
+does not infer identity from a cookie, header, session ID, filename, upload ID,
+or completion reference.
+
+### HTTP contract
+
+The default route prefix is `/_dash_file_uploader`.
+
+- `POST /sessions` creates an upload session.
+- `GET /sessions/<session_id>` reads authorized session status.
+- `POST /sessions/<session_id>/files/<file_id>/chunks` appends binary data.
+- `POST /sessions/<session_id>/files/<file_id>/finalize` publishes a completed file.
+- `POST /sessions/<session_id>/cancel` cancels a session.
+- `POST /cleanup` removes expired staging data.
+
+Creation is JSON:
+
+```json
+{
+  "files": [
+    {"filename": "report.pdf", "size": 42, "mediaType": "application/pdf"}
+  ]
+}
+```
+
+Chunk requests require `Upload-Offset` and `Content-Length`. The offset must
+equal the server-observed received size. Do not send a chunk larger than the
+configured 64 MiB first-release request limit. Finalization requires the staged
+size to equal the declared size.
+
+All routes return stable JSON error fields:
+
+```json
+{"code": "INVALID_REQUEST", "message": "The upload request is invalid.", "retryable": false}
+```
+
+### Deployment requirements
+
+- The storage root and SQLite database must be writable by every worker.
+- Run the database and staging area on storage supported by your deployment;
+  do not assume SQLite over an unsupported network filesystem.
+- Expose the API only through the host application's same-origin routing.
+- Apply the host application's CSRF protection to cookie-authenticated requests.
+- Configure reverse proxies for at least a 64 MiB request body.
+- Run `cleanup_expired_uploads(app)` periodically or through a worker.
+- Completed files are retained under `storage_root/completed`; deleting a
+  completed object or session is the host application's responsibility.
+- The original filename is metadata only and is never used as a storage path.
+
+The browser Uppy component and mature resumable transport adapter are not yet
+implemented. The HTTP API is a resumable, server-session-oriented foundation,
+but applications should not advertise a UI release until the component and
+browser integration are complete.
 
 ## Foundation API
 
-Uploader configuration is immutable and scoped to a single Dash app:
-
-```python
-from dash import Dash
-
-from dash_file_uploader import configure_uploader
-
-app = Dash(__name__)
-configure_uploader(app)
-```
-
 The approved first-release limits are available through `UploadLimits`. An
 application may lower the limits, but cannot raise them above the policy
-baseline. Configuration currently stores policy only; it does not register
-routes or provide authorization, storage, or a transfer implementation.
+baseline.
 
 The `UploadEvent` and `CompletedFile` values describe the callback payload
-contract in the blueprint. Completion references are identifiers, not
-credentials, and are not currently issued or resolved by this foundation.
+contract. Completion references are opaque identifiers, not credentials.
 
 ## Development
 
