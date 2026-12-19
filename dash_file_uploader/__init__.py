@@ -4,6 +4,7 @@ from dash_file_uploader.app import (
     cleanup_expired_uploads,
     configure_uploader,
     get_uploader_config,
+    resolve_completed_file,
 )
 from dash_file_uploader.config import UploaderConfig, UploadLimits
 from dash_file_uploader.contracts import (
@@ -12,9 +13,11 @@ from dash_file_uploader.contracts import (
     UploadEvent,
     UploadEventStatus,
 )
+from dash_file_uploader.FileUploader import FileUploader
 
 __all__ = [
     "CompletedFile",
+    "FileUploader",
     "UploadErrorCode",
     "UploadEvent",
     "UploadEventStatus",
@@ -23,6 +26,7 @@ __all__ = [
     "configure_uploader",
     "cleanup_expired_uploads",
     "get_uploader_config",
+    "resolve_completed_file",
 ]
 
-__version__ = "0.0.0"
+__version__ = "0.1.0"

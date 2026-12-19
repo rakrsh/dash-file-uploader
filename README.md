@@ -58,6 +58,7 @@ The default route prefix is `/_dash_file_uploader`.
 - `POST /sessions/<session_id>/files/<file_id>/finalize` publishes a completed file.
 - `POST /sessions/<session_id>/cancel` cancels a session.
 - `POST /cleanup` removes expired staging data.
+- `GET /files/<upload_ref>` resolves a completed reference for its authorized owner.
 
 Creation is JSON:
 
@@ -93,10 +94,29 @@ All routes return stable JSON error fields:
   completed object or session is the host application's responsibility.
 - The original filename is metadata only and is never used as a storage path.
 
-The browser Uppy component and mature resumable transport adapter are not yet
-implemented. The HTTP API is a resumable, server-session-oriented foundation,
-but applications should not advertise a UI release until the component and
-browser integration are complete.
+The Uppy Dashboard component sends 64 MiB or smaller chunks to the session API
+and keeps progress in the browser. `uploadEvents` reports accepted, completed,
+failed, and cancelled transitions. `completedFiles` contains only
+server-confirmed references.
+
+## Dash component
+
+```python
+from dash import Dash
+import dash_file_uploader
+
+app = Dash(__name__)
+app.layout = dash_file_uploader.FileUploader(
+    id="uploader",
+    maxFileSize=1024 * 1024 * 1024,
+    maxFiles=10,
+    acceptedFileTypes=[".pdf", "image/*"],
+)
+```
+
+`uploadEvents` and `completedFiles` are Dash callback properties. Use
+`resolve_completed_file(app, upload_ref, principal)` before performing
+application-specific work with a completed upload.
 
 ## Foundation API
 

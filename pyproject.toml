@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dash-file-uploader"
-version = "0.0.0"
+version = "0.1.0"
 description = "Secure chunked file upload component for Plotly Dash."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -33,7 +33,14 @@ packages = ["dash_file_uploader"]
 include = [
   "/dash_file_uploader",
   "/tests",
+  "/src",
+  "/package.json",
+  "/pnpm-lock.yaml",
+  "/package-info.json",
+  "/webpack.config.js",
   "/README.md",
+  "/CHANGELOG.md",
+  "/MIGRATION.md",
   "/LICENSE",
   "/pyproject.toml",
 ]
@@ -41,7 +48,10 @@ include = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["dash_file_uploader/FileUploader.py"]
+extend-exclude = [
+  "dash_file_uploader/FileUploader.py",
+  "dash_file_uploader/_imports_.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S"]
