@@ -33,6 +33,122 @@ function chunkHeaders(csrfHeaderName, csrfToken, offset, sha256) {
   return headers;
 }
 
+function recoveryKey(routePrefix) {
+  return `dash-file-uploader:${routePrefix}:sessions`;
+}
+
+function readRecovery(routePrefix) {
+  try {
+    return JSON.parse(localStorage.getItem(recoveryKey(routePrefix)) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function writeRecovery(routePrefix, fileId, value) {
+  const recovery = readRecovery(routePrefix);
+  if (value) {
+    recovery[fileId] = value;
+  } else {
+    delete recovery[fileId];
+  }
+  localStorage.setItem(recoveryKey(routePrefix), JSON.stringify(recovery));
+}
+
+function openRecoveryDatabase() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) {
+      reject(new Error("IndexedDB is unavailable"));
+      return;
+    }
+    const request = window.indexedDB.open("dash-file-uploader-recovery", 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains("files")) {
+        request.result.createObjectStore("files", { keyPath: "id" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function storeRecoveredFile(file) {
+  try {
+    const database = await openRecoveryDatabase();
+    await new Promise((resolve, reject) => {
+      const transaction = database.transaction("files", "readwrite");
+      transaction.objectStore("files").put({
+        id: file.id,
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        data: file.data
+      });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+    database.close();
+  } catch {
+    // IndexedDB is optional; server resume still requires a reselected file.
+  }
+}
+
+async function loadRecoveredFiles(uppy, routePrefix) {
+  try {
+    const recovery = readRecovery(routePrefix);
+    const entries = Object.entries(recovery);
+    if (!entries.length) return;
+    const database = await openRecoveryDatabase();
+    for (const [fileId, saved] of entries) {
+      const record = await new Promise((resolve, reject) => {
+        const transaction = database.transaction("files", "readonly");
+        const request = transaction.objectStore("files").get(fileId);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      if (!record) continue;
+      if (!saved?.sessionId) {
+        try {
+          uppy.addFile({
+            id: fileId,
+            name: record.name,
+            type: record.type,
+            data: record.data,
+            source: "restored"
+          });
+        } catch {
+          // A restored file may already be present.
+        }
+        continue;
+      }
+      const statusResponse = await fetch(
+        `${routePrefix}/sessions/${saved.sessionId}`,
+        { credentials: "same-origin" }
+      );
+      if (!statusResponse.ok) continue;
+      const status = await statusResponse.json();
+      if (["cancelled", "expired", "completed"].includes(status.state)) {
+        writeRecovery(routePrefix, fileId, null);
+        continue;
+      }
+      try {
+        uppy.addFile({
+          id: fileId,
+          name: record.name,
+          type: record.type,
+          data: record.data,
+          source: "restored"
+        });
+      } catch {
+        // A restored file may already be present.
+      }
+    }
+    database.close();
+  } catch {
+    // Recovery is best-effort and must not block the component.
+  }
+}
+
 async function sha256Hex(data) {
   if (!crypto.subtle) {
     return null;
@@ -97,6 +213,11 @@ export default function FileUploader(props) {
       hideUploadButton: false
     });
 
+    uppy.on("file-added", (file) => {
+      storeRecoveredFile(file);
+      writeRecovery(routePrefix, file.id, { sessionId: null, fileId: file.id });
+    });
+    loadRecoveredFiles(uppy, routePrefix);
     uppy.on("upload", async (_uploadId, filesToUpload) => {
       const batchId = makeId("batch");
       const files = filesToUpload;
@@ -109,37 +230,59 @@ export default function FileUploader(props) {
       setProps({ uploadEvents: eventHistoryRef.current });
 
       try {
-        const createResponse = await fetch(`${routePrefix}/sessions`, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: jsonHeaders(csrfHeaderName, csrfToken),
-          body: JSON.stringify({
-            files: files.map((file) => ({
-              filename: file.name,
-              size: file.size,
-              mediaType: file.type || null
-            }))
-          })
-        });
-
-        if (!createResponse.ok) {
-          const details = await errorDetails(createResponse);
-          const failedEvents = files.map((file) =>
-            failedEvent(
-              makeId("event"),
-              batchId,
-              file.id,
-              details.code,
-              details.message,
-              details.retryable
-            )
+        const recovery = readRecovery(routePrefix);
+        let created = null;
+        for (const file of files) {
+          const saved = recovery[file.id];
+          if (!saved?.sessionId) continue;
+          const statusResponse = await fetch(
+            `${routePrefix}/sessions/${saved.sessionId}`,
+            { credentials: "same-origin" }
           );
-          eventHistoryRef.current = [...eventHistoryRef.current, ...failedEvents];
-          setProps({ uploadEvents: eventHistoryRef.current });
-          return;
+          if (!statusResponse.ok) continue;
+          const status = await statusResponse.json();
+          if (!["cancelled", "expired", "completed"].includes(status.state)) {
+            created = {
+              sessionId: status.sessionId,
+              batchId: status.batchId,
+              files: status.files
+            };
+            break;
+          }
         }
 
-        const created = await createResponse.json();
+        if (!created) {
+          const createResponse = await fetch(`${routePrefix}/sessions`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: jsonHeaders(csrfHeaderName, csrfToken),
+            body: JSON.stringify({
+              files: files.map((file) => ({
+                filename: file.name,
+                size: file.size,
+                mediaType: file.type || null
+              }))
+            })
+          });
+
+          if (!createResponse.ok) {
+            const details = await errorDetails(createResponse);
+            const failedEvents = files.map((file) =>
+              failedEvent(
+                makeId("event"),
+                batchId,
+                file.id,
+                details.code,
+                details.message,
+                details.retryable
+              )
+            );
+            eventHistoryRef.current = [...eventHistoryRef.current, ...failedEvents];
+            setProps({ uploadEvents: eventHistoryRef.current });
+            return;
+          }
+          created = await createResponse.json();
+        }
         activeSessionsRef.current.set(batchId, {
           sessionId: created.sessionId,
           batchId,
@@ -152,7 +295,11 @@ export default function FileUploader(props) {
         for (let index = 0; index < files.length; index += 1) {
           const file = files[index];
           const serverFile = created.files[index];
-          let offset = 0;
+          writeRecovery(routePrefix, file.id, {
+            sessionId: created.sessionId,
+            fileId: serverFile.fileId
+          });
+          let offset = Number(serverFile.receivedSize || 0);
 
           while (offset < file.size) {
             const end = Math.min(offset + 64 * 1024 * 1024, file.size);
@@ -232,6 +379,7 @@ export default function FileUploader(props) {
             size: finalized.size,
             mediaType: finalized.mediaType
           });
+          writeRecovery(routePrefix, file.id, null);
           events.push(completedEvent(makeId("event"), batchId, file.id));
         }
 

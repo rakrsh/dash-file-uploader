@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 project = "Dash File Uploader"
 copyright = "2026, dash-file-uploader contributors"
 author = "dash-file-uploader contributors"
-release = "0.1.0"
+release = "0.1.0b1"
 
 extensions = [
     "sphinx.ext.autodoc",

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import shutil
 import sqlite3
 import threading
 import uuid
@@ -262,7 +264,7 @@ class UploadStore:
         session = self.get(session_id)
         if session is None:
             raise LookupError("NOT_FOUND")
-        if session.state in {"cancelled", "expired", "failed", "completed"}:
+        if session.state in {"cancelled", "expired", "failed", "completed", "finalizing"}:
             raise LookupError("INVALID_STATE")
         timestamp = self._now() if now is None else now
         if timestamp >= session.expires_at:
@@ -286,6 +288,44 @@ class UploadStore:
         connection = self._connect()
         connection.execute("BEGIN IMMEDIATE")
         try:
+            current_file = connection.execute(
+                """
+                SELECT received_size, declared_size, state
+                FROM upload_files
+                WHERE session_id = ? AND file_id = ?
+                """,
+                (session_id, file_id),
+            ).fetchone()
+            if current_file is None:
+                raise LookupError("NOT_FOUND")
+            if current_file["state"] in {"cancelled", "failed", "completed"}:
+                raise LookupError("INVALID_STATE")
+            if current_file["received_size"] != file.received_size:
+                file = UploadFile(
+                    file_id=file.file_id,
+                    filename=file.filename,
+                    size=current_file["declared_size"],
+                    media_type=file.media_type,
+                    received_size=current_file["received_size"],
+                    state=current_file["state"],
+                    upload_ref=file.upload_ref,
+                )
+            offset_received = current_file["received_size"]
+            active_staging = connection.execute(
+                """
+                SELECT COALESCE(SUM(received_size), 0)
+                FROM upload_files
+                WHERE session_id IN (
+                    SELECT session_id FROM upload_sessions
+                    WHERE owner = (
+                        SELECT owner FROM upload_sessions WHERE session_id = ?
+                    ) AND state IN ('created', 'receiving')
+                )
+                """,
+                (session_id,),
+            ).fetchone()[0]
+            if active_staging > limit.max_staging_size_bytes_per_user:
+                raise LookupError("LIMIT_EXCEEDED")
             if offset != file.received_size:
                 existing = connection.execute(
                     """
@@ -333,6 +373,10 @@ class UploadStore:
                     copied += len(data)
 
             received += copied
+            if active_staging - offset_received + received > limit.max_staging_size_bytes_per_user:
+                with staging_path.open("r+b") as staged:
+                    staged.truncate(offset_received)
+                raise LookupError("LIMIT_EXCEEDED")
             actual_digest = digest.hexdigest()
             if sha256 is not None and sha256.lower() != actual_digest:
                 with staging_path.open("r+b") as staged:
@@ -400,19 +444,64 @@ class UploadStore:
         staging_path = self.staging_path(session_id, file_id)
         if staging_path is None:
             raise LookupError("NOT_FOUND")
-        if not staging_path.is_file():
-            raise LookupError("INTEGRITY_FAILED")
-        actual_size = staging_path.stat().st_size
-        if actual_size != file.size or file.received_size != file.size:
-            raise LookupError("INTEGRITY_FAILED")
-
-        upload_ref = uuid.uuid4().hex
-        final_path = self.config.storage_root / "completed" / f"{upload_ref}.bin"
-        final_path.parent.mkdir(parents=True, exist_ok=True)
-        staging_path.replace(final_path)
-
         connection = self._connect()
-        with connection:
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            current_file = connection.execute(
+                """
+                SELECT received_size, declared_size, state, upload_ref
+                FROM upload_files
+                WHERE session_id = ? AND file_id = ?
+                """,
+                (session_id, file_id),
+            ).fetchone()
+            if current_file is None:
+                raise LookupError("NOT_FOUND")
+            if current_file["state"] == "completed":
+                if current_file["upload_ref"] is None:
+                    raise LookupError("INTERNAL_ERROR")
+                connection.execute("COMMIT")
+                completed_file = self.get_file(session_id, file_id)
+                if completed_file is None:
+                    raise LookupError("INTERNAL_ERROR")
+                return completed_file
+            if current_file["state"] in {"cancelled", "expired", "failed", "finalizing"}:
+                raise LookupError("INVALID_STATE")
+
+            if not staging_path.is_file():
+                raise LookupError("INTEGRITY_FAILED")
+            actual_size = staging_path.stat().st_size
+            if (
+                actual_size != current_file["declared_size"]
+                or current_file["received_size"] != current_file["declared_size"]
+            ):
+                raise LookupError("INTEGRITY_FAILED")
+
+            connection.execute(
+                """
+                UPDATE upload_files SET state = 'finalizing'
+                WHERE session_id = ? AND file_id = ?
+                """,
+                (session_id, file_id),
+            )
+            connection.execute(
+                """
+                UPDATE upload_sessions SET state = 'finalizing', updated_at = ?
+                WHERE session_id = ?
+                """,
+                (timestamp, session_id),
+            )
+
+            upload_ref = uuid.uuid4().hex
+            final_path = self.config.storage_root / "completed" / f"{upload_ref}.bin"
+            final_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary_path = final_path.with_name(f".{upload_ref}.tmp")
+            with staging_path.open("rb") as source, temporary_path.open("wb") as destination:
+                shutil.copyfileobj(source, destination, length=1024 * 1024)
+                destination.flush()
+                os.fsync(destination.fileno())
+            os.replace(temporary_path, final_path)
+
             connection.execute(
                 """
                 UPDATE upload_files
@@ -434,22 +523,29 @@ class UploadStore:
                 ),
             )
 
-        completed = self.get(session_id)
-        if completed is None:
-            raise LookupError("INTERNAL_ERROR")
-        if all(item.state == "completed" for item in completed.files):
-            connection.execute(
-                """
-                UPDATE upload_sessions
-                SET state = 'completed', updated_at = ?
-                WHERE session_id = ?
-                """,
-                (timestamp, session_id),
-            )
-        completed_file = self.get_file(session_id, file_id)
-        if completed_file is None:
-            raise LookupError("INTERNAL_ERROR")
-        return completed_file
+            completed = self.get(session_id)
+            if completed is None:
+                raise LookupError("INTERNAL_ERROR")
+            if all(item.state == "completed" for item in completed.files):
+                connection.execute(
+                    """
+                    UPDATE upload_sessions
+                    SET state = 'completed', updated_at = ?
+                    WHERE session_id = ?
+                    """,
+                    (timestamp, session_id),
+                )
+            connection.execute("COMMIT")
+            completed_file = self.get_file(session_id, file_id)
+            if completed_file is None:
+                raise LookupError("INTERNAL_ERROR")
+            return completed_file
+        except LookupError:
+            connection.execute("ROLLBACK")
+            raise
+        except Exception:
+            connection.execute("ROLLBACK")
+            raise
 
     def resolve_completed(self, upload_ref: str) -> ResolvedCompletedFile | None:
         row = (
@@ -480,7 +576,7 @@ class UploadStore:
         session = self.get(session_id)
         if session is None:
             raise LookupError("NOT_FOUND")
-        if session.state == "completed":
+        if session.state in {"completed", "finalizing"}:
             raise LookupError("INVALID_STATE")
         timestamp = self._now() if now is None else now
         connection = self._connect()
@@ -521,9 +617,16 @@ class UploadStore:
             """
             SELECT session_id, state
             FROM upload_sessions
-            WHERE expires_at <= ? AND state != 'completed'
+            WHERE (
+                expires_at <= ?
+                OR created_at + ? <= ?
+            ) AND state != 'completed'
             """,
-            (timestamp,),
+            (
+                timestamp,
+                self.config.limits.max_session_age_seconds,
+                timestamp,
+            ),
         ).fetchall()
         removed = 0
         for row in rows:

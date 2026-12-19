@@ -31,3 +31,19 @@ test("uploads a text file and reports completed metadata", async ({ page }) => {
   await finalized;
   await expect(page.getByText("dash-file-uploader-ui-test.txt")).toBeVisible();
 });
+
+test("restores a selected file after reload", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "IndexedDB reload smoke is currently Chromium-only");
+  const filePath = path.join(os.tmpdir(), "dash-file-uploader-reload-test.txt");
+  fs.writeFileSync(filePath, "reload me");
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Upload test" })).toBeVisible();
+  await page.locator("input[type=file]").first().setInputFiles(filePath);
+  await expect(page.getByText("dash-file-uploader-reload-test.txt")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText("dash-file-uploader-reload-test.txt")).toBeVisible({
+    timeout: 20_000
+  });
+});
