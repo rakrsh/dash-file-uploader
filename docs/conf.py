@@ -1,8 +1,9 @@
 import os
 import shutil
 import sys
-import tomllib
 from pathlib import Path
+
+import tomllib
 
 VERSION_SOURCE_DIR = os.environ.get("SPHINX_MULTIVERSION_SOURCEDIR")
 CONFIG_STATIC_DIR = Path(__file__).resolve().parent / "_static"
