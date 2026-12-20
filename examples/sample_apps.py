@@ -59,6 +59,8 @@ def create_sample_app(
         html.H1("Dash file uploader example"),
         FileUploader(
             id="uploader",
+            className="sample-app-uploader",
+            style={"--mantine-primary-color-filled": "#8b5cf6"},
             maxFileSize=GIB,
             maxFiles=3,
         ),

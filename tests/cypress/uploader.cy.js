@@ -2,6 +2,9 @@ describe("FileUploader integration", () => {
   it("uploads an arbitrary file type and shows a friendly completion message", () => {
     cy.visit("/");
     cy.contains("h1", "Dash file uploader example").should("be.visible");
+    cy.get("#uploader")
+      .should("have.class", "sample-app-uploader")
+      .and("have.css", "--mantine-primary-color-filled", "#8b5cf6");
 
     cy.get('input[type="file"]').first().selectFile(
       {
@@ -43,6 +46,13 @@ describe("FileUploader integration", () => {
       });
     cy.get('[data-testid="upload-progress-status"]')
       .should("contain", "Uploading large-progress.bin");
+    cy.get('[data-testid="upload-progress"]')
+      .should("have.css", "accent-color", "rgb(139, 92, 246)");
+    cy.get("#uploader").then(($uploader) => {
+      $uploader[0].style.setProperty("--bs-primary", "#0d6efd");
+    });
+    cy.get('[data-testid="upload-progress"]')
+      .should("have.css", "accent-color", "rgb(13, 110, 253)");
     cy.wait("@uploadChunk");
     cy.get('[data-testid="upload-progress-status"]').should("have.text", "Upload complete");
   });

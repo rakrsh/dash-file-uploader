@@ -44,6 +44,67 @@ The app layout can then include ``FileUploader``:
        maxFiles=10,
    )
 
+UI framework compatibility
+--------------------------
+
+The uploader is an ordinary Dash component and can be nested in layouts from
+Dash Enterprise Design Kit, Dash Bootstrap Components (DBC), or Dash Mantine
+Components (DMC). These libraries remain optional dependencies: this package
+does not import or require them.
+
+DBC example:
+
+.. code-block:: python
+
+   import dash_bootstrap_components as dbc
+   from dash_file_uploader import FileUploader
+
+   app.layout = dbc.Container(
+       dbc.Card(
+           dbc.CardBody(
+               FileUploader(id="uploader", className="app-uploader")
+           )
+       ),
+       fluid=True,
+   )
+
+DMC example:
+
+.. code-block:: python
+
+   import dash_mantine_components as dmc
+   from dash_file_uploader import FileUploader
+
+   app.layout = dmc.MantineProvider(
+       theme={"primaryColor": "teal"},
+       children=dmc.Paper(
+           FileUploader(id="uploader", className="app-uploader"),
+           p="md",
+           withBorder=True,
+       ),
+   )
+
+For Design Kit and application-specific themes, use the standard Dash
+``className`` and ``style`` props. The uploader inherits Bootstrap body,
+border, and primary color variables when present, and Mantine text, body,
+border, and primary-color variables when present. Override its component
+tokens directly with ``style`` or your app stylesheet:
+
+.. code-block:: python
+
+   FileUploader(
+       id="uploader",
+       className="app-uploader",
+       style={
+           "--dash-file-uploader-accent": "var(--app-accent, #2563eb)",
+           "--dash-file-uploader-surface": "var(--app-surface, transparent)",
+       },
+   )
+
+``className`` is applied to the uploader root; ``style`` sets its inline
+styles and CSS custom properties. Framework providers and CSS must still be
+configured by the host app as usual.
+
 Callback results
 ----------------
 

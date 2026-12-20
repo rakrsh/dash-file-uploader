@@ -33,6 +33,10 @@ Keyword arguments:
     Optional browser filter; omit or pass [] to allow any file type.
     This does not validate server-side content.
 
+- className (string; optional):
+    CSS class applied to the uploader root for host-framework
+    integration.
+
 - completedFiles (list of dicts; optional):
     Cumulative server-confirmed completed-file references and safe
     metadata.
@@ -74,13 +78,15 @@ Keyword arguments:
         routePrefix: typing.Optional[str] = None,
         csrfHeaderName: typing.Optional[str] = None,
         csrfToken: typing.Optional[str] = None,
+        className: typing.Optional[str] = None,
+        style: typing.Optional[typing.Any] = None,
         uploadEvents: typing.Optional[typing.Sequence[dict]] = None,
         completedFiles: typing.Optional[typing.Sequence[dict]] = None,
         **kwargs
     ):
-        self._prop_names = ['id', 'acceptedFileTypes', 'completedFiles', 'csrfHeaderName', 'csrfToken', 'disabled', 'maxFileSize', 'maxFiles', 'routePrefix', 'uploadEvents']
+        self._prop_names = ['id', 'acceptedFileTypes', 'className', 'completedFiles', 'csrfHeaderName', 'csrfToken', 'disabled', 'maxFileSize', 'maxFiles', 'routePrefix', 'style', 'uploadEvents']
         self._valid_wildcard_attributes =            []
-        self.available_properties = ['id', 'acceptedFileTypes', 'completedFiles', 'csrfHeaderName', 'csrfToken', 'disabled', 'maxFileSize', 'maxFiles', 'routePrefix', 'uploadEvents']
+        self.available_properties = ['id', 'acceptedFileTypes', 'className', 'completedFiles', 'csrfHeaderName', 'csrfToken', 'disabled', 'maxFileSize', 'maxFiles', 'routePrefix', 'style', 'uploadEvents']
         self.available_wildcard_properties =            []
         _explicit_args = kwargs.pop('_explicit_args')
         _locals = locals()
