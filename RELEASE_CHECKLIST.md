@@ -1,52 +1,32 @@
-# 0.1.0 stable release checklist
+# 0.1.0 release record
 
-This release-preparation change promotes package metadata to `0.1.0`. Merge it
-to `main` only after its CI checks pass. Do not create the `v0.1.0` release
-until the remaining repository-setting, product-validation, and security gates
-below are resolved or explicitly accepted. The package has not been published,
-and no stable release tag exists yet.
+Version `0.1.0` was published on 2026-12-20 from main commit
+`6ef561d4b88426fe6d130f794b8f9ac41cc197f0`.
 
-## Repository settings
+## Verified release outcomes
 
-- [ ] Enable GitHub private vulnerability reporting (currently disabled).
-- [ ] Configure trusted publishing/OIDC and confirm `dash-file-uploader`
-  package ownership.
-- [ ] Require the appropriate CI checks on pull requests to `main` (none are
-  currently required by branch protection).
-- [ ] After all gates pass, create `v0.1.0` from the reviewed commit on `main`.
+- [x] The merge commit is on `main`; tag `v0.1.0` matches the package version.
+- [x] The release workflow passed its quality gates, built the wheel and source
+  distribution, and published to PyPI using trusted publishing.
+- [x] A clean environment installed `dash-file-uploader==0.1.0` from PyPI and
+  imported the package successfully.
+- [x] The GitHub release includes both distribution files.
+- [x] The versioned docs are available at
+  [`/v0.1.0/`](https://rakrsh.github.io/dash-file-uploader/v0.1.0/), and
+  `versions.json` lists `v0.1.0`.
+- [x] Post-merge CI and documentation workflows passed.
+- [x] GitHub reports zero open Dependabot alerts after the lockfile update.
+- [x] `pnpm audit` and `pip-audit` report no known dependency vulnerabilities.
 
-## Verified automated gates on current `main`
+## Post-release hardening
 
-- [x] Latest main CI and documentation workflows passed.
-- [x] Python quality checks passed on Linux and Windows for Python 3.11–3.15.
-- [x] Python 3.10 runtime smoke tests passed on Linux and Windows.
-- [x] Frontend checks passed on Node 22, 24, and 26 on Linux and Windows.
-- [x] Cypress and Playwright browser tests passed.
-- [x] Dash compatibility tests passed for Dash 3.0.0, 4.0.0, and 4.5.2 on Linux and Windows.
-- [x] Example integration and container smoke tests passed.
-- [x] Sphinx documentation built with warnings treated as errors.
-- [x] Wheel and source distribution built; clean-environment installation and import checks passed.
-- [x] `pnpm audit` reported no known JavaScript dependency vulnerabilities.
-- [x] Local `pip-audit` found no vulnerable installed Python dependencies; it
-  cannot audit this unpublished package.
-- [x] This release-preparation PR passed all current CI checks.
+These items remain follow-ups; known product limitations are documented in
+[CHANGELOG.md](CHANGELOG.md).
 
-## Remaining product and security validation
-
+- [ ] Enable GitHub private vulnerability reporting.
+- [ ] Require the appropriate CI checks on pull requests to `main`.
 - [ ] Exercise the release in representative Dash applications beyond the
   repository samples.
 - [ ] Complete an independent security review of the release scope.
 - [ ] Benchmark uploads at the documented maximum file size and policy limits.
-- [ ] Verify a test-registry publishing workflow before publishing to PyPI.
-- [ ] After merging the lockfile update, confirm GitHub closes the 47 open
-  Python Dependabot alerts on `main` (3 high, 17 moderate, 27 low). They are
-  from vulnerable `filelock` and `soupsieve` versions selected for older
-  Python markers in the previous lockfile.
-
-## Stable release publication
-
-- [x] Promote the Python package and generated component metadata to `0.1.0`.
-- [x] Add final `0.1.0` release notes; retain known limitations in the changelog.
-- [ ] Confirm all remaining release gates before creating the stable release.
-- [ ] Verify the release commit is on `main`, the `v0.1.0` tag matches package metadata, and the release workflow passes.
-- [ ] After the stable tag is published, verify GitHub Pages serves `/v0.1.0/` and lists it in `versions.json`.
+- [ ] Run a test-registry publishing workflow before the next PyPI release.
