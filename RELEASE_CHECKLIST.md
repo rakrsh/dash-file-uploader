@@ -29,7 +29,7 @@ and no stable release tag exists yet.
 - [x] `pnpm audit` reported no known JavaScript dependency vulnerabilities.
 - [x] Local `pip-audit` found no vulnerable installed Python dependencies; it
   cannot audit this unpublished package.
-- [ ] Confirm this release-preparation PR passes CI before merging.
+- [x] This release-preparation PR passed all current CI checks.
 
 ## Remaining product and security validation
 
