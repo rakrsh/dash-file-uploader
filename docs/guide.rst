@@ -105,6 +105,47 @@ tokens directly with ``style`` or your app stylesheet:
 styles and CSS custom properties. Framework providers and CSS must still be
 configured by the host app as usual.
 
+Queue states and theming
+------------------------
+
+The custom drop area supports browsing and drag-and-drop, and shows the accepted
+file types, maximum size, and file-count limit. Each queued file has a type and
+status icon, transferred-byte progress, and completion state. Retryable
+transfer failures expose an inline Retry action; invalid types, oversized
+files, duplicates, and file-count limits are explained in the queue. Completed
+rows can be cleared without changing the ``completedFiles`` callback result.
+At ``maxFiles``, the drop area is disabled while queued files can still be
+removed to make room.
+
+The cancel action cancels the active server upload session. Because a session
+may contain several files, cancelling one active row also cancels the other
+files in that same batch; those files remain available to retry.
+
+The queue follows the operating-system dark preference unless the host
+explicitly selects a light theme. It recognizes
+``data-bs-theme="dark"`` / ``data-bs-theme="light"`` and
+``data-mantine-color-scheme="dark"`` / ``data-mantine-color-scheme="light"``
+on an ancestor. Design Kit and other themes can set the component tokens
+directly:
+
+.. code-block:: python
+
+   FileUploader(
+       id="uploader",
+       style={
+           "--dfu-surface": "#111827",
+           "--dfu-panel": "#1b2535",
+           "--dfu-text": "#e8edf5",
+           "--dfu-muted": "#9aa8bd",
+           "--dfu-border": "#354156",
+           "--dfu-accent": "#8b9cff",
+       },
+   )
+
+Available tokens are ``--dfu-text``, ``--dfu-surface``, ``--dfu-panel``,
+``--dfu-muted``, ``--dfu-border``, ``--dfu-accent``, ``--dfu-danger``, and
+``--dfu-success``.
+
 Callback results
 ----------------
 
