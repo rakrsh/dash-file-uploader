@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dash-file-uploader"
-version = "0.1.0b1"
+version = "0.1.0"
 description = "Secure chunked file upload component for Plotly Dash."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -23,17 +23,17 @@ classifiers = [
 [dependency-groups]
 dev = [
   "mypy>=1.13",
-  "pip-audit>=2.7",
+  "pip-audit>=2.7; python_version >= '3.11'",
   "pytest>=8.3",
   "pyyaml>=6",
   "ruff>=0.8",
   "types-PyYAML>=6",
 ]
 docs = [
-  "furo>=2025.9",
-  "sphinx>=8.2,<9; python_version >= '3.11'",
-  "sphinx-copybutton>=0.5",
-  "sphinx-multiversion>=0.2",
+  "furo>=2025.9; python_full_version >= '3.11.5'",
+  "sphinx>=8.2,<9; python_full_version >= '3.11.5'",
+  "sphinx-copybutton>=0.5; python_full_version >= '3.11.5'",
+  "sphinx-multiversion>=0.2; python_full_version >= '3.11.5'",
 ]
 examples = [
   "dash-bootstrap-components>=2,<3",

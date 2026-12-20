@@ -29,7 +29,7 @@ __all__ = [
     "resolve_completed_file",
 ]
 
-__version__ = "0.1.0b1"
+__version__ = "0.1.0"
 
 _js_dist: list[dict[str, str | None]] = [
     {
