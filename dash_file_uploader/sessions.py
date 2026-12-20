@@ -9,7 +9,7 @@ import sqlite3
 import threading
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import IO
 
@@ -120,7 +120,7 @@ class UploadStore:
 
     @staticmethod
     def _now() -> int:
-        return int(datetime.now(UTC).timestamp())
+        return int(datetime.now(timezone.utc).timestamp())
 
     def create(
         self,

@@ -5,8 +5,6 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-  release:
-    types: [published]
   pull_request:
     branches: [main]
     paths:
@@ -23,43 +21,47 @@ on:
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/docs.yml"
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      stable-tag: ${{ steps.release-kind.outputs.stable }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
         with:
           fetch-depth: 0
-
-      - uses: pnpm/action-setup@v4
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # pnpm/action-setup v6.1.1
         with:
           version: "10.34.7"
           run_install: false
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
         with:
           node-version: "24"
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
         with:
           python-version: "3.12"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
-
       - name: Install dependencies
         run: |
           pnpm install --frozen-lockfile
           uv sync --locked --group dev --group docs
-
       - name: Build and validate documentation
         run: |
           pnpm build
@@ -68,40 +70,54 @@ jobs:
           else
             pnpm docs:build
           fi
-
+      - name: Classify release tag
+        id: release-kind
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "stable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "stable=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Verify generated API references are committed
-        run: git diff --exit-code -- dash_file_uploader/FileUploader.py dash_file_uploader/metadata.json dash_file_uploader/dash_file_uploader.min.js docs/reference/component_props.rst
-
+        run: >-
+          git diff --exit-code --
+          dash_file_uploader/FileUploader.py
+          dash_file_uploader/metadata.json
+          dash_file_uploader/dash_file_uploader.min.js
+          docs/reference/component_props.rst
       - name: Upload documentation artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2
         with:
           name: dash-file-uploader-docs
           path: docs/_build/html
+          if-no-files-found: error
+          retention-days: 1
 
   deploy:
     if: >-
       (github.event_name == 'push' &&
-        (github.ref == 'refs/heads/main' ||
-          (startsWith(github.ref, 'refs/tags/v') &&
-            !contains(github.ref, '-')))) ||
-      (github.event_name == 'release' &&
-        !github.event.release.prerelease)
+        github.ref == 'refs/heads/main') ||
+      (github.event_name == 'push' &&
+        startsWith(github.ref, 'refs/tags/') &&
+        needs.build.outputs.stable-tag == 'true')
     concurrency:
       group: gh-pages-docs-deploy
       cancel-in-progress: false
     permissions:
       contents: write
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     needs: build
     steps:
       - name: Download documentation
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # actions/download-artifact v8.0.2
         with:
           name: dash-file-uploader-docs
           path: docs/_build/html
-
       - name: Deploy documentation to gh-pages
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # peaceiris/actions-gh-pages v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: gh-pages

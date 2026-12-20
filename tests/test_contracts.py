@@ -46,6 +46,11 @@ def test_non_failure_event_does_not_expose_error_fields() -> None:
     }
 
 
+def test_string_enums_keep_string_behavior() -> None:
+    assert str(UploadEventStatus.ACCEPTED) == "accepted"
+    assert str(UploadErrorCode.INVALID_REQUEST) == "INVALID_REQUEST"
+
+
 def test_failed_event_requires_error_details() -> None:
     with pytest.raises(ValueError, match="require a public error code"):
         UploadEvent(
