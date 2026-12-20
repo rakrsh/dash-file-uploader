@@ -26,9 +26,9 @@ and no stable release tag exists yet.
 - [x] Example integration and container smoke tests passed.
 - [x] Sphinx documentation built with warnings treated as errors.
 - [x] Wheel and source distribution built; clean-environment installation and import checks passed.
-- [x] `pnpm audit` reported no known vulnerabilities. `pip-audit` found no
-  vulnerable external dependencies but cannot audit this unpublished package.
-  Dependency audits are not an independent code security review.
+- [x] `pnpm audit` reported no known JavaScript dependency vulnerabilities.
+- [x] Local `pip-audit` found no vulnerable installed Python dependencies; it
+  cannot audit this unpublished package.
 - [ ] Confirm this release-preparation PR passes CI before merging.
 
 ## Remaining product and security validation
@@ -38,6 +38,10 @@ and no stable release tag exists yet.
 - [ ] Complete an independent security review of the release scope.
 - [ ] Benchmark uploads at the documented maximum file size and policy limits.
 - [ ] Verify a test-registry publishing workflow before publishing to PyPI.
+- [ ] After merging the lockfile update, confirm GitHub closes the 47 open
+  Python Dependabot alerts on `main` (3 high, 17 moderate, 27 low). They are
+  from vulnerable `filelock` and `soupsieve` versions selected for older
+  Python markers in the previous lockfile.
 
 ## Stable release publication
 
