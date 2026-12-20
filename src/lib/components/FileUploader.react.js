@@ -215,6 +215,8 @@ export default function FileUploader(props) {
     routePrefix,
     csrfHeaderName,
     csrfToken,
+    className,
+    style,
     setProps
   } = props;
   const targetRef = useRef(null);
@@ -550,7 +552,11 @@ export default function FileUploader(props) {
 
   return React.createElement(
     "div",
-    { className: "dash-file-uploader", id },
+    {
+      className: ["dash-file-uploader", className].filter(Boolean).join(" "),
+      id,
+      style
+    },
     React.createElement("div", {
       ref: targetRef,
       "aria-label": "File uploader",
@@ -577,6 +583,10 @@ FileUploader.propTypes = {
   csrfHeaderName: PropTypes.string,
   /** Optional host-app CSRF token value. */
   csrfToken: PropTypes.string,
+  /** CSS class applied to the uploader root for host-framework integration. */
+  className: PropTypes.string,
+  /** Inline styles applied to the uploader root, including CSS custom properties. */
+  style: PropTypes.object,
   /** Cumulative per-file server-accepted lifecycle events. */
   uploadEvents: PropTypes.arrayOf(PropTypes.object),
   /** Cumulative server-confirmed completed-file references and safe metadata. */

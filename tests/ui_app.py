@@ -28,6 +28,8 @@ app.layout = html.Div(
         html.H1("Upload test"),
         FileUploader(
             id="uploader",
+            className="integration-themed-uploader",
+            style={"--dash-file-uploader-accent": "#8b5cf6"},
             maxFileSize=1024 * 1024,
             maxFiles=3,
         ),

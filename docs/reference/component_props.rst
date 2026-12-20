@@ -34,6 +34,12 @@ Generated from the Dash component metadata during the build.
    * - ``csrfToken``
      - ``string``
      - Optional host-app CSRF token value.
+   * - ``className``
+     - ``string``
+     - CSS class applied to the uploader root for host-framework integration.
+   * - ``style``
+     - ``object``
+     - Inline styles applied to the uploader root, including CSS custom properties.
    * - ``uploadEvents``
      - ``arrayOf``
      - Cumulative per-file server-accepted lifecycle events.

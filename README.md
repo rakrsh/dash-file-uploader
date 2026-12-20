@@ -120,6 +120,16 @@ app.layout = dash_file_uploader.FileUploader(
 The picker accepts any file type by default. Set `acceptedFileTypes` only for
 an optional browser-side filter; it is not server-side content validation.
 
+### DMC, DBC, and Dash Enterprise Design Kit
+
+The uploader can be nested in DMC and DBC layouts or a Dash Enterprise Design
+Kit app without installing those libraries as uploader dependencies. It
+supports standard Dash `className` and `style` props. Bootstrap theme variables
+and Mantine theme variables are used when available; custom Dash Enterprise
+Design Kit themes can style the `className` or override the
+`--dash-file-uploader-*` CSS variables through `style` or an app stylesheet.
+See the [framework integration examples](docs/guide.rst#ui-framework-compatibility).
+
 `uploadEvents` and `completedFiles` are Dash callback properties. Use
 `resolve_completed_file(app, upload_ref, principal)` before performing
 application-specific work with a completed upload.

@@ -1,3 +1,31 @@
+.dash-file-uploader {
+  --dash-file-uploader-text: var(--bs-body-color, var(--mantine-color-text, inherit));
+  --dash-file-uploader-surface: var(--bs-body-bg, var(--mantine-color-body, transparent));
+  --dash-file-uploader-border: var(--bs-border-color, var(--mantine-color-default-border, #dee2e6));
+  --dash-file-uploader-accent: var(--bs-primary, var(--mantine-primary-color-filled, #2563eb));
+  --dash-file-uploader-font-family: var(--bs-body-font-family, var(--mantine-font-family, inherit));
+  color: var(--dash-file-uploader-text);
+  font-family: var(--dash-file-uploader-font-family);
+}
+
+.dash-file-uploader .uppy-Dashboard-inner {
+  background-color: var(--dash-file-uploader-surface);
+  border-color: var(--dash-file-uploader-border);
+  color: var(--dash-file-uploader-text);
+  font-family: var(--dash-file-uploader-font-family);
+}
+
+.dash-file-uploader .uppy-Dashboard-AddFiles,
+.dash-file-uploader .uppy-Dashboard-Item {
+  border-color: var(--dash-file-uploader-border);
+}
+
+.dash-file-uploader .uppy-Dashboard-AddFiles-title,
+.dash-file-uploader .uppy-Dashboard-Item-name {
+  color: var(--dash-file-uploader-text);
+  font-family: var(--dash-file-uploader-font-family);
+}
+
 .dash-file-uploader__progress {
   display: grid;
   gap: 0.4rem;
@@ -5,7 +33,7 @@
 }
 
 .dash-file-uploader__progress-bar {
-  accent-color: #2563eb;
+  accent-color: var(--dash-file-uploader-accent);
   height: 0.75rem;
   width: 100%;
 }
