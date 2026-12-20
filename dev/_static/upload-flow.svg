@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="430" viewBox="0 0 1200 430" role="img" aria-labelledby="flow-title flow-description">
+  <title id="flow-title">Dash File Uploader lifecycle</title>
+  <desc id="flow-description">Five steps: select files, create an authorized session, send bounded chunks with progress, verify and publish on the server, then deliver confirmed references to Dash callbacks.</desc>
+  <defs>
+    <marker id="flow-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0 10 5 0 10z" fill="#8090a8"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; fill: #182235; }
+      .title { font-size: 23px; font-weight: 700; }
+      .subtitle { font-size: 14px; fill: #64748b; }
+      .step { font-size: 15px; font-weight: 700; }
+      .body { font-size: 12px; fill: #536278; }
+      .number { font-size: 13px; font-weight: 700; fill: #ffffff; }
+      .line { fill: none; stroke: #8090a8; stroke-width: 2; marker-end: url(#flow-arrow); }
+    </style>
+  </defs>
+  <rect width="1200" height="430" rx="22" fill="#f7f9fc"/>
+  <text class="title" x="40" y="48">From file selection to a confirmed Dash callback</text>
+  <text class="subtitle" x="40" y="74">The browser provides feedback; the server authorizes and validates every upload operation.</text>
+
+  <path class="line" d="M226 196h30"/>
+  <path class="line" d="M458 196h30"/>
+  <path class="line" d="M690 196h30"/>
+  <path class="line" d="M922 196h30"/>
+
+  <g>
+    <rect x="40" y="115" width="186" height="172" rx="14" fill="#ffffff" stroke="#d9e2ef" stroke-width="1.5"/>
+    <circle cx="67" cy="145" r="16" fill="#5368ce"/>
+    <text class="number" x="67" y="150" text-anchor="middle">1</text>
+    <text class="step" x="92" y="150">Select files</text>
+    <text class="body" x="60" y="188">
+      <tspan x="60" dy="0">Choose files or drop</tspan>
+      <tspan x="60" dy="18">them into the queue.</tspan>
+      <tspan x="60" dy="27">Optional type filters</tspan>
+      <tspan x="60" dy="18">are browser-side only.</tspan>
+    </text>
+  </g>
+  <g>
+    <rect x="272" y="115" width="186" height="172" rx="14" fill="#ffffff" stroke="#d9e2ef" stroke-width="1.5"/>
+    <circle cx="299" cy="145" r="16" fill="#5368ce"/>
+    <text class="number" x="299" y="150" text-anchor="middle">2</text>
+    <text class="step" x="324" y="150">Create session</text>
+    <text class="body" x="292" y="188">
+      <tspan x="292" dy="0">The app authorizer</tspan>
+      <tspan x="292" dy="18">checks the caller.</tspan>
+      <tspan x="292" dy="27">The server applies its</tspan>
+      <tspan x="292" dy="18">own upload limits.</tspan>
+    </text>
+  </g>
+  <g>
+    <rect x="504" y="115" width="186" height="172" rx="14" fill="#ffffff" stroke="#d9e2ef" stroke-width="1.5"/>
+    <circle cx="531" cy="145" r="16" fill="#5368ce"/>
+    <text class="number" x="531" y="150" text-anchor="middle">3</text>
+    <text class="step" x="556" y="150">Upload chunks</text>
+    <text class="body" x="524" y="188">
+      <tspan x="524" dy="0">Send chunks up to</tspan>
+      <tspan x="524" dy="18">64 MiB each.</tspan>
+      <tspan x="524" dy="27">Show byte progress;</tspan>
+      <tspan x="524" dy="18">retry when possible.</tspan>
+    </text>
+  </g>
+  <g>
+    <rect x="736" y="115" width="186" height="172" rx="14" fill="#ffffff" stroke="#d9e2ef" stroke-width="1.5"/>
+    <circle cx="763" cy="145" r="16" fill="#23814d"/>
+    <text class="number" x="763" y="150" text-anchor="middle">4</text>
+    <text class="step" x="788" y="150">Verify &amp; publish</text>
+    <text class="body" x="756" y="188">
+      <tspan x="756" dy="0">Check received size</tspan>
+      <tspan x="756" dy="18">and file integrity.</tspan>
+      <tspan x="756" dy="27">Publish only after</tspan>
+      <tspan x="756" dy="18">server confirmation.</tspan>
+    </text>
+  </g>
+  <g>
+    <rect x="968" y="115" width="186" height="172" rx="14" fill="#ffffff" stroke="#d9e2ef" stroke-width="1.5"/>
+    <circle cx="995" cy="145" r="16" fill="#23814d"/>
+    <text class="number" x="995" y="150" text-anchor="middle">5</text>
+    <text class="step" x="1020" y="150">Dash callback</text>
+    <text class="body" x="988" y="188">
+      <tspan x="988" dy="0">Expose lifecycle events</tspan>
+      <tspan x="988" dy="18">and confirmed file refs.</tspan>
+      <tspan x="988" dy="27">References are opaque;</tspan>
+      <tspan x="988" dy="18">they are not credentials.</tspan>
+    </text>
+  </g>
+
+  <rect x="40" y="323" width="1114" height="67" rx="12" fill="#edf2ff"/>
+  <circle cx="67" cy="356" r="10" fill="#5368ce"/>
+  <path d="m62 356 4 4 7-8" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text class="step" x="88" y="352">Trust boundary</text>
+  <text class="body" x="88" y="373">Client settings improve UX; server authorization, policy limits, integrity checks, and finalization determine accepted uploads.</text>
+</svg>

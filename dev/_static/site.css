@@ -1,0 +1,14 @@
+:root {
+  --color-brand-primary: #3157a4;
+  --color-brand-content: #3157a4;
+}
+
+.sidebar-drawer {
+  min-width: 16rem;
+}
+
+.architecture-diagram,
+.documentation-visual {
+  height: auto;
+  max-width: 100%;
+}
