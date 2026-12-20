@@ -17,9 +17,7 @@ sys.path.insert(0, str(ROOT))
 project = "Dash File Uploader"
 copyright = "2026, dash-file-uploader contributors"
 author = "dash-file-uploader contributors"
-release = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
-    "version"
-]
+release = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 
 extensions = [
     "sphinx.ext.autodoc",
