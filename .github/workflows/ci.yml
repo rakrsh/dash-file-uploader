@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ["22", "24"]
+        node-version: ["22", "24", "26"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
         with:
@@ -63,6 +63,58 @@ jobs:
       - name: Verify generated artifacts are committed
         run: >-
           git diff --exit-code --
+          dash_file_uploader/FileUploader.py
+          dash_file_uploader/metadata.json
+          dash_file_uploader/dash_file_uploader.min.js
+          dash_file_uploader/package-info.json
+
+  frontend-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22", "24"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # pnpm/action-setup v6.1.1
+        with:
+          version: "10.34.7"
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies
+        run: |
+          uv sync --locked --group dev
+          pnpm install --frozen-lockfile
+      - name: Install Cypress binary
+        run: pnpm exec cypress install
+      - name: Frontend checks
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
+          pnpm build
+          pnpm test:cypress
+      - name: Install browser test dependencies
+        run: pnpm exec playwright install chromium firefox webkit
+      - name: Browser UI tests
+        run: pnpm test:ui
+      - name: Verify generated artifacts are committed
+        run: >-
+          git diff --ignore-space-at-eol --exit-code --
           dash_file_uploader/FileUploader.py
           dash_file_uploader/metadata.json
           dash_file_uploader/dash_file_uploader.min.js
@@ -180,6 +232,29 @@ jobs:
           uv run ruff format --check examples tests/test_example_apps.py
           uv run pip-audit
 
+  example-integration-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - name: Install example dependencies
+        run: uv sync --locked --group dev --group examples
+      - name: Test sample app integrations and deployment manifests
+        run: |
+          uv run pytest tests/test_example_apps.py
+          uv run ruff check examples tests/test_example_apps.py
+          uv run ruff format --check examples tests/test_example_apps.py
+          uv run pip-audit
+
   dash-compatibility:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -202,6 +277,36 @@ jobs:
         run: |
           uv sync --locked --group dev
           uv pip install --python .venv/bin/python "dash==${{ matrix.dash-version }}"
+      - name: Verify selected Dash version
+        run: >-
+          uv run --no-sync python -c
+          "import dash; assert dash.__version__ == '${{ matrix.dash-version }}',
+          dash.__version__"
+      - name: Run compatibility tests
+        run: uv run --no-sync pytest
+
+  dash-compatibility-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        dash-version: ["3.0.0", "4.0.0", "4.5.2"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - name: Install compatibility dependencies
+        run: |
+          uv sync --locked --group dev
+          uv pip install --python .venv\Scripts\python.exe "dash==${{ matrix.dash-version }}"
       - name: Verify selected Dash version
         run: >-
           uv run --no-sync python -c
@@ -278,9 +383,12 @@ jobs:
       - quality
       - quality-windows
       - frontend
+      - frontend-windows
       - example-integration
+      - example-integration-windows
       - python-310-runtime
       - dash-compatibility
+      - dash-compatibility-windows
       - platform-compatibility
       - container-smoke
     runs-on: ubuntu-24.04
@@ -302,3 +410,9 @@ jobs:
         run: |
           uv pip install --system dist/*.whl
           python -c "import os, tempfile; os.chdir(tempfile.gettempdir()); import dash_file_uploader; print(dash_file_uploader.__version__)"
+      - name: Install and verify the built source distribution
+        run: |
+          uv venv "$RUNNER_TEMP/.venv-sdist"
+          uv pip install --python "$RUNNER_TEMP/.venv-sdist/bin/python" dist/*.tar.gz
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/.venv-sdist/bin/python" -c "import dash_file_uploader; print(dash_file_uploader.__version__)"

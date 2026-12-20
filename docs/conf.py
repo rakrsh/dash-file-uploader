@@ -1,6 +1,7 @@
 import os
 import shutil
 import sys
+import tomllib
 from pathlib import Path
 
 VERSION_SOURCE_DIR = os.environ.get("SPHINX_MULTIVERSION_SOURCEDIR")
@@ -15,13 +16,16 @@ sys.path.insert(0, str(ROOT))
 project = "Dash File Uploader"
 copyright = "2026, dash-file-uploader contributors"
 author = "dash-file-uploader contributors"
-release = "0.1.0b1"
+release = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+    "version"
+]
 
 extensions = [
     "sphinx.ext.autodoc",
     "sphinx.ext.intersphinx",
     "sphinx.ext.napoleon",
     "sphinx.ext.viewcode",
+    "sphinx_multiversion",
     "sphinx_copybutton",
 ]
 
@@ -34,8 +38,12 @@ exclude_patterns = ["_build"]
 html_theme = "furo"
 html_title = "Dash File Uploader"
 html_static_path = ["_static"]
-html_css_files = ["site.css", "version-switcher.css"]
-html_js_files = ["version-switcher.js"]
+html_css_files = ["site.css"]
+html_js_files = []
+
+if VERSION_SOURCE_DIR:
+    html_css_files.append("version-switcher.css")
+    html_js_files.append("version-switcher.js")
 
 smv_tag_whitelist = r"^v?\d+\.\d+\.\d+$"
 smv_branch_whitelist = r"^main$"

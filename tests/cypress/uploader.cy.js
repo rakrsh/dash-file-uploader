@@ -142,8 +142,14 @@ describe("FileUploader integration", () => {
   });
 
   it("cancels the active server batch from its file row", () => {
+    let chunkUploadStarted = false;
     cy.intercept("POST", "**/chunks", (request) => {
-      request.continue((response) => response.setDelay(1500));
+      chunkUploadStarted = true;
+      request.reply({
+        delay: 5000,
+        statusCode: 200,
+        body: { receivedSize: 8 * 1024 * 1024 }
+      });
     }).as("uploadChunk");
     cy.intercept("POST", "**/cancel").as("cancelUpload");
     cy.visit("/");
@@ -159,7 +165,11 @@ describe("FileUploader integration", () => {
 
     cy.get('button[aria-label="Cancel upload batch for cancel-me.bin"]', {
       timeout: 10000
-    }).click();
+    }).should("be.visible");
+    cy.wrap(null).should(() => {
+      expect(chunkUploadStarted).to.be.true;
+    });
+    cy.get('button[aria-label="Cancel upload batch for cancel-me.bin"]').click();
     cy.wait("@cancelUpload")
       .its("response.statusCode")
       .should("eq", 200);

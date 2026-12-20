@@ -81,6 +81,12 @@ jobs:
           uv pip install --python .venv-check/bin/python dist/*.whl
           cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE/.venv-check/bin/python" -c "import dash_file_uploader; print(dash_file_uploader.__version__)"
+      - name: Verify clean-environment source distribution installation
+        run: |
+          uv venv "$RUNNER_TEMP/.venv-sdist"
+          uv pip install --python "$RUNNER_TEMP/.venv-sdist/bin/python" "$GITHUB_WORKSPACE"/dist/*.tar.gz
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/.venv-sdist/bin/python" -c "import dash_file_uploader; print(dash_file_uploader.__version__)"
       - name: Upload release distributions
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # actions/upload-artifact v7.0.2
         with:
