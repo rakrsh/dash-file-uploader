@@ -141,4 +141,5 @@ Documentation versions
 ----------------------
 
 The ``dev`` edition tracks ``main``. Stable semantic-version tags are published
-as release editions. Prerelease tags are not included.
+as versioned release editions (for example, ``/v0.1.0/``) and can be selected
+from the Version menu in the sidebar. Prerelease tags are not included.

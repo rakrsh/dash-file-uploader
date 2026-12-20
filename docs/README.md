@@ -13,5 +13,10 @@ pnpm build
 pnpm docs:build:single
 ```
 
-The development site is written to `docs/_build/html`. Versioned builds require
-repository tags and are published from `main` and stable semantic-version tags.
+Use `pnpm docs:build` to generate the versioned site for deployment. The
+single-version command is useful for local preview and pull-request validation.
+The development site is written to `docs/_build/html`. `pnpm docs:build`
+creates a `dev/` edition from `main` and a `vX.Y.Z/` edition for each stable
+semantic-version tag; prerelease tags are excluded. The site root redirects to
+`dev/`, and the sidebar version menu links to each generated edition. A stable
+versioned URL is published only after the corresponding stable tag exists.
