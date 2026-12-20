@@ -59,6 +59,7 @@ jobs:
           dash_file_uploader/package-info.json
       - name: Run release quality gates
         run: |
+          pnpm audit --audit-level low
           pnpm test
           pnpm lint
           pnpm typecheck
