@@ -92,44 +92,45 @@ The transport is an open architecture decision because the correct choice depend
 
 Do not implement a custom chunk protocol until these options are evaluated. If custom chunking is selected, specify ordering, checksums, idempotency, concurrent request behavior, staging, cleanup, and restart persistence before coding.
 
-## 4. Diagram
+## 4. Implemented local-storage profile
 
-The standalone Mermaid source is in [`target-architecture.mmd`](./target-architecture.mmd).
+The diagram shows the implemented first-release profile. The standalone
+Mermaid source is in [`target-architecture.mmd`](./target-architecture.mmd).
+Dedicated upload services and direct object-storage profiles discussed below
+remain future deployment options, not features represented here.
 
 ```mermaid
 flowchart LR
-  User["User / browser"]
-  Dash["Dash application"]
-  Component["Dash uploader component<br/>Uppy Dashboard"]
-  Auth["Host authentication<br/>and authorization policy"]
-  API["App-scoped upload API"]
-  Session["Durable database-backed<br/>upload-session metadata"]
-  Staging["Private shared object storage<br/>server-generated staging keys"]
-  Verify["Finalize / size / integrity / policy checks"]
-  Final["Private shared object storage<br/>immutable final objects"]
-  Callback["Dash callback receives<br/>opaque file reference + safe metadata"]
-  Cleanup["Expiry and cleanup worker"]
-  Observability["Structured logs / metrics / audit events"]
+  subgraph Browser["Browser"]
+    UI["Dash FileUploader<br/>dropzone, queue, progress, retry, cancel"]
+    Recovery["Reload recovery<br/>IndexedDB file blobs<br/>localStorage session keys"]
+    Props["Dash props<br/>uploadEvents + completedFiles"]
+    UI <--> Recovery
+    UI --> Props
+  end
 
-  User --> Component
-  Dash --> Component
-  Component -->|"create session"| API
-  API --> Auth
-  Auth -->|"allow / deny"| API
-  API <--> Session
-  Component -->|"transfer data"| API
-  API -->|"write bounded data"| Staging
-  Component -->|"finalize"| API
-  API --> Verify
-  Verify -->|"verified publish"| Final
-  Verify --> Session
-  Final --> Callback
-  Callback --> Dash
-  Cleanup --> Session
-  Cleanup --> Staging
-  API --> Observability
-  Verify --> Observability
-  Cleanup --> Observability
+  subgraph Host["One host: Windows / Linux / single-host container"]
+    App["Dash / Flask application<br/>FileUploader callbacks<br/>host-supplied authorizer"]
+    API["App-scoped upload API<br/>create / status / cancel / resolve<br/>chunk upload / finalize / cleanup"]
+    Auth["Host authorization policy<br/>trusted identity and ownership checks"]
+    DB[("SQLite sessions.sqlite3<br/>session and file state<br/>root-relative storage keys")]
+    Volume["Persistent local storage root<br/>staging/{session}/{file}.part<br/>completed/{upload_ref}.bin"]
+    Cleanup["Host-triggered cleanup<br/>expire sessions and remove staging files"]
+
+    App --> API
+    API --> Auth
+    API <--> DB
+    API <--> Volume
+    Cleanup --> DB
+    Cleanup --> Volume
+  end
+
+  UI -->|"same-origin session requests and file chunks"| API
+  API -->|"server-confirmed status and completion metadata"| UI
+  Props --> App
+
+  Unsupported["Not supported in this profile: network filesystems or multi-host replicas"]
+  Host -.-> Unsupported
 ```
 
 ## 5. Deployment profiles

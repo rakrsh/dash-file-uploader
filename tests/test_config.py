@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from dash_file_uploader import UploaderConfig, UploadLimits
@@ -23,6 +25,21 @@ def test_applications_can_lower_but_not_raise_limits() -> None:
     assert config.limits.max_file_size_bytes == 2 * GIB
     with pytest.raises(ValueError, match="approved maximum"):
         UploadLimits(max_file_size_bytes=6 * GIB)
+
+
+def test_relative_storage_paths_resolve_from_current_working_directory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    config = UploaderConfig(
+        storage_root=Path("data") / "uploads",
+        database_path=Path("state") / "sessions.sqlite3",
+    )
+
+    assert config.storage_root == tmp_path.resolve() / "data" / "uploads"
+    assert config.database_path == tmp_path.resolve() / "state" / "sessions.sqlite3"
 
 
 @pytest.mark.parametrize(

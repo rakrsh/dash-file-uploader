@@ -34,8 +34,7 @@ app.layout = html.Div(
             maxFiles=3,
             acceptedFileTypes=[".txt"],
         ),
-    ],
-    **{"data-bs-theme": "light"},
+    ]
 )
 
 if __name__ == "__main__":

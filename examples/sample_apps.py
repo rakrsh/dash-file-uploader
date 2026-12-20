@@ -3,6 +3,7 @@
 import tempfile
 import uuid
 from pathlib import Path
+from typing import Any, Literal
 
 from dash import Dash, Input, Output, html
 from flask import Request
@@ -16,6 +17,8 @@ from dash_file_uploader import (
 
 MIB = 1024**2
 GIB = 1024**3
+
+UIFramework = Literal["plain", "dbc", "dmc", "ddk"]
 
 
 def _completion_message(files: list[dict[str, object]] | None) -> str:
@@ -32,16 +35,79 @@ def _authorize(request: Request, operation: str, owner: str | None) -> str | Non
     return principal if owner is None or owner == principal else None
 
 
+def _layout_for_framework(
+    framework: UIFramework,
+    children: list[Any],
+) -> Any:
+    title = "Dash file uploader example"
+    if framework == "plain":
+        return html.Div([html.H1(title), *children])
+    if framework == "dbc":
+        import dash_bootstrap_components as dbc
+
+        return dbc.Container(
+            [
+                dbc.Row(dbc.Col(html.H1(title), width=12), className="mb-3"),
+                dbc.Row(
+                    dbc.Col(dbc.Card(dbc.CardBody(children)), width=12),
+                ),
+            ],
+            fluid=True,
+            className="py-4",
+        )
+    if framework == "dmc":
+        import dash_mantine_components as dmc
+
+        return dmc.MantineProvider(
+            theme={"primaryColor": "violet"},
+            children=dmc.Container(
+                [
+                    dmc.Title(title, order=1, mb="md"),
+                    dmc.Paper(children=children, p="md", withBorder=True),
+                ],
+                size="lg",
+            ),
+        )
+    if framework == "ddk":
+        import dash_design_kit as ddk
+
+        return ddk.App(
+            [
+                ddk.Header(ddk.Title(title)),
+                ddk.Page(
+                    ddk.Card(
+                        [
+                            ddk.CardHeader(title="Upload files"),
+                            html.Div(children),
+                        ],
+                    ),
+                ),
+            ],
+        )
+    raise ValueError(f"Unsupported UI framework: {framework}")
+
+
 def create_sample_app(
     *,
     storage_root: Path | None = None,
     show_callback: bool = False,
+    ui_framework: UIFramework = "plain",
+    multiple_uploaders: bool = False,
 ) -> Dash:
-    """Create an isolated example app with an optional callback output."""
+    """Create a sample app using a plain, DBC, DMC, or DDK layout."""
+    if ui_framework not in {"plain", "dbc", "dmc", "ddk"}:
+        raise ValueError(f"Unsupported UI framework: {ui_framework}")
+
     root = storage_root or (
         Path(tempfile.gettempdir()) / "dash-file-uploader-examples" / uuid.uuid4().hex
     )
-    app = Dash(__name__)
+    external_stylesheets = None
+    if ui_framework == "dbc":
+        import dash_bootstrap_components as dbc
+
+        external_stylesheets = [dbc.themes.BOOTSTRAP]
+
+    app = Dash(__name__, external_stylesheets=external_stylesheets)
     configure_uploader(
         app,
         UploaderConfig(
@@ -55,16 +121,39 @@ def create_sample_app(
             ),
         ),
     )
-    children = [
-        html.H1("Dash file uploader example"),
-        FileUploader(
-            id="uploader",
-            className="sample-app-uploader",
-            style={"--mantine-primary-color-filled": "#8b5cf6"},
-            maxFileSize=GIB,
-            maxFiles=3,
-        ),
-    ]
+
+    primary_uploader = FileUploader(
+        id="uploader",
+        className="sample-app-uploader",
+        style={"--mantine-primary-color-filled": "#8b5cf6"},
+        maxFileSize=GIB,
+        maxFiles=3,
+    )
+    children: list[Any]
+    if multiple_uploaders:
+        children = [
+            html.Section(
+                [
+                    html.H2("General files"),
+                    primary_uploader,
+                ],
+            ),
+            html.Section(
+                [
+                    html.H2("Images"),
+                    FileUploader(
+                        id="images-uploader",
+                        className="sample-app-uploader",
+                        acceptedFileTypes=["image/*"],
+                        maxFileSize=25 * MIB,
+                        maxFiles=5,
+                    ),
+                ],
+            ),
+        ]
+    else:
+        children = [primary_uploader]
+
     if show_callback:
         children.append(
             html.Div(
@@ -78,5 +167,5 @@ def create_sample_app(
             Input("uploader", "completedFiles"),
         )(_completion_message)
 
-    app.layout = html.Div(children)
+    app.layout = _layout_for_framework(ui_framework, children)
     return app

@@ -70,6 +70,8 @@ class UploaderConfig:
     ``authorizer`` receives the Flask request, operation name, and existing
     session owner (``None`` for session creation). It returns an opaque owner
     identifier when the operation is allowed and ``None`` when it is denied.
+    The default storage root is temporary; deployments should configure a
+    durable, writable path.
     """
 
     limits: UploadLimits = UploadLimits()
