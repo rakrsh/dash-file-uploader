@@ -32,8 +32,10 @@ app.layout = html.Div(
             style={"--dash-file-uploader-accent": "#8b5cf6"},
             maxFileSize=1024 * 1024,
             maxFiles=3,
+            acceptedFileTypes=[".txt"],
         ),
-    ]
+    ],
+    **{"data-bs-theme": "light"},
 )
 
 if __name__ == "__main__":

@@ -11,9 +11,6 @@ importers:
       '@uppy/core':
         specifier: 6.4.0
         version: 6.4.0
-      '@uppy/dashboard':
-        specifier: 6.0.4
-        version: 6.0.4(@uppy/core@6.4.0)
       prop-types:
         specifier: 15.8.1
         version: 15.8.1
@@ -1047,16 +1044,6 @@ packages:
 
   '@uppy/core@6.4.0':
     resolution: {integrity: sha512-ciXJoStThdZYm27uzSwLZJGtgIYu0UOQtWIheWrEB4wqtPW2mvbI5LjFCCKLInaaWJS3zZl0tD6d9ilewu+w5Q==}
-
-  '@uppy/dashboard@6.0.4':
-    resolution: {integrity: sha512-bUQUYtoVsfTb7KV68iLhq+ERfs4AjaoUKYZ67zHl04aGkoVQc2g/sF3kI4jLtyOlYgesZD4JqgANobUH3i1JbQ==}
-    peerDependencies:
-      '@uppy/core': ^6.4.0
-
-  '@uppy/thumbnail-generator@6.0.3':
-    resolution: {integrity: sha512-MPb0b+GLxTSSeTT30og4YACrv+w7nosBFW8jREIuNpgIyuPSlUiHwuWwo9z8K9J/cpKbluwREGSD7Rh9VsyfZA==}
-    peerDependencies:
-      '@uppy/core': ^6.4.0
 
   '@vitest/expect@4.0.16':
     resolution: {integrity: sha512-eshqULT2It7McaJkQGLkPjPjNph+uevROGuIMJdG3V+0BSR2w9u6J9Lwu+E8cK5TETlfou8GRijhafIMhXsimA==}
@@ -2391,9 +2378,6 @@ packages:
   shallow-clone@3.0.1:
     resolution: {integrity: sha512-/6KqX+GVUdqPuPPd2LxDDxzX6CAbjJehAAOKlNpqqUpAqPM6HeL8f+o3a+JsyGjn2lv0WY8UsTgUJjU9Ok55NA==}
     engines: {node: '>=8'}
-
-  shallow-equal@3.1.0:
-    resolution: {integrity: sha512-pfVOw8QZIXpMbhBWvzBISicvToTiM5WBF1EeAUZDDSb5Dt29yl4AYbyywbJFSEsRUMr7gJaxqCdr4L3tQf9wVg==}
 
   shebang-command@2.0.0:
     resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
@@ -3899,23 +3883,6 @@ snapshots:
     transitivePeerDependencies:
       - preact-render-to-string
 
-  '@uppy/dashboard@6.0.4(@uppy/core@6.4.0)':
-    dependencies:
-      '@transloadit/prettier-bytes': 2.0.0
-      '@uppy/core': 6.4.0
-      '@uppy/thumbnail-generator': 6.0.3(@uppy/core@6.4.0)
-      classnames: 2.5.1
-      lodash: 4.18.1
-      nanoid: 6.0.2
-      preact: 10.29.8
-      shallow-equal: 3.1.0
-    transitivePeerDependencies:
-      - preact-render-to-string
-
-  '@uppy/thumbnail-generator@6.0.3(@uppy/core@6.4.0)':
-    dependencies:
-      '@uppy/core': 6.4.0
-
   '@vitest/expect@4.0.16':
     dependencies:
       '@standard-schema/spec': 1.1.0
@@ -5274,8 +5241,6 @@ snapshots:
   shallow-clone@3.0.1:
     dependencies:
       kind-of: 6.0.3
-
-  shallow-equal@3.1.0: {}
 
   shebang-command@2.0.0:
     dependencies:

@@ -30,8 +30,8 @@ Keyword arguments:
     Unique Dash component identifier.
 
 - acceptedFileTypes (list of strings; optional):
-    Optional browser filter; omit or pass [] to allow any file type.
-    This does not validate server-side content.
+    Optional client-side filter; omit or pass [] to allow any file
+    type. This does not validate server-side content.
 
 - className (string; optional):
     CSS class applied to the uploader root for host-framework
@@ -51,11 +51,11 @@ Keyword arguments:
     Disable file selection and upload controls.
 
 - maxFileSize (number; default 5 * 1024 * 1024 * 1024):
-    Maximum file size shown in browser restrictions. The server
-    remains authoritative.
+    Maximum file size accepted by the browser UI. The server remains
+    authoritative.
 
 - maxFiles (number; default 10):
-    Maximum number of files shown in browser restrictions.
+    Maximum number of files allowed in the browser queue.
 
 - routePrefix (string; default "/_dash_file_uploader"):
     Base URL for the app-scoped upload API.

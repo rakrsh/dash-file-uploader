@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@uppy/core": "6.4.0",
-    "@uppy/dashboard": "6.0.4",
     "prop-types": "15.8.1",
     "react": "19.2.4",
     "react-dom": "19.2.4"
@@ -24,9 +23,9 @@
     "@babel/preset-react": "7.28.5",
     "@playwright/test": "^1.66.1",
     "babel-loader": "10.0.0",
-    "cypress": "^15.8.0",
     "cross-env": "^10.1.0",
     "css-loader": "7.1.2",
+    "cypress": "^15.8.0",
     "eslint": "9.39.2",
     "react-docgen": "^5.4.3",
     "style-loader": "4.0.0",

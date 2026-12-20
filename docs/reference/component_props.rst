@@ -18,13 +18,13 @@ Generated from the Dash component metadata during the build.
      - Disable file selection and upload controls.
    * - ``maxFileSize``
      - ``number``
-     - Maximum file size shown in browser restrictions. The server remains authoritative.
+     - Maximum file size accepted by the browser UI. The server remains authoritative.
    * - ``maxFiles``
      - ``number``
-     - Maximum number of files shown in browser restrictions.
+     - Maximum number of files allowed in the browser queue.
    * - ``acceptedFileTypes``
      - ``arrayOf``
-     - Optional browser filter; omit or pass [] to allow any file type. This does not validate server-side content.
+     - Optional client-side filter; omit or pass [] to allow any file type. This does not validate server-side content.
    * - ``routePrefix``
      - ``string``
      - Base URL for the app-scoped upload API.
