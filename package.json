@@ -30,7 +30,7 @@
     "react-docgen": "^5.4.3",
     "style-loader": "4.0.0",
     "typescript": "5.9.3",
-    "vitest": "4.0.16",
+    "vitest": "4.1.11",
     "webpack": "5.104.1",
     "webpack-cli": "6.0.1"
   },
