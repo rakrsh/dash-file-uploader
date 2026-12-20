@@ -8,10 +8,11 @@ version = "0.1.0b1"
 description = "Secure chunked file upload component for Plotly Dash."
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.11,<4"
+requires-python = ">=3.10,<4"
 dependencies = ["dash>=3.0,<5.0"]
 classifiers = [
   "Framework :: Dash",
+  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -30,7 +31,7 @@ dev = [
 ]
 docs = [
   "furo>=2025.9",
-  "sphinx>=8.2,<9",
+  "sphinx>=8.2,<9; python_version >= '3.11'",
   "sphinx-copybutton>=0.5",
   "sphinx-multiversion>=0.2",
 ]
@@ -61,7 +62,7 @@ include = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py310"
 extend-exclude = [
   "dash_file_uploader/FileUploader.py",
   "dash_file_uploader/_imports_.py",
@@ -75,7 +76,7 @@ select = ["E", "F", "I", "B", "UP", "S"]
 "scripts/**" = ["S101", "S603", "S607"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.10"
 strict = true
 files = ["dash_file_uploader", "tests"]
 exclude = ["dash_file_uploader/FileUploader\\.py"]

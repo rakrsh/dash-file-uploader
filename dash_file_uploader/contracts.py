@@ -1,10 +1,15 @@
 """Typed values for the public Dash callback contract."""
 
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum
 
 
-class UploadEventStatus(StrEnum):
+class _StringEnum(str, Enum):
+    def __str__(self) -> str:
+        return str.__str__(self)
+
+
+class UploadEventStatus(_StringEnum):
     ACCEPTED = "accepted"
     UPLOADING = "uploading"
     COMPLETED = "completed"
@@ -12,7 +17,7 @@ class UploadEventStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
-class UploadErrorCode(StrEnum):
+class UploadErrorCode(_StringEnum):
     INVALID_REQUEST = "INVALID_REQUEST"
     UNAUTHENTICATED = "UNAUTHENTICATED"
     FORBIDDEN = "FORBIDDEN"

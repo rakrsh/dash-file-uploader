@@ -1,66 +1,48 @@
 name: Validate project templates and tools
 
 on:
+  workflow_dispatch:
   push:
+    branches: [main]
     paths:
-      - '.github/**'
-      - '.agent/**'
-      - '.claude/**'
-      - '.vscode/mcp.json'
-      - 'mcp/**'
-      - 'package.json'
+      - ".github/**"
+      - "pyproject.toml"
+      - "uv.lock"
   pull_request:
+    branches: [main]
     paths:
-      - '.github/**'
-      - '.agent/**'
-      - '.claude/**'
-      - '.vscode/mcp.json'
-      - 'mcp/**'
-      - 'package.json'
+      - ".github/**"
+      - "pyproject.toml"
+      - "uv.lock"
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
         with:
-          node-version: ${{ vars.NODE_VERSION }}
-
-      - name: Install Python
-        uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
         with:
-          python-version: ${{ vars.PYTHON_VERSION }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
-
-      - name: Install validation dependencies
-        run: uv sync --group dev
-
-      - name: Check template files
-        run: |
-          test -f .github/ISSUE_TEMPLATE/bug_report.md
-          test -f .github/ISSUE_TEMPLATE/issue_template.md
-          test -f .github/ISSUE_TEMPLATE/story.md
-          test -f .github/pull_request_template.md
-          test -f .github/copilot-instructions.md
-          test -f .github/AI_CONTEXT.md
-          test -f .claude/CLAUDE.md
-
-      - name: Parse workflow and skill frontmatter
-        run: |
-          uv run python -c "from pathlib import Path; import yaml; [yaml.safe_load(p.read_text()) for p in Path('.github/workflows').glob('*.yml')]; [yaml.safe_load(p.read_text().split('---', 2)[1]) for p in Path('.agent/skills').glob('*/SKILL.md')]"
-
-      - name: Check MCP JavaScript syntax
-        run: |
-          node --check mcp/dash-build-validator.js
-          node --check mcp/echarts-option-inspector.js
-          node --check mcp/lib/stdio-rpc.js
+      - name: Install YAML validation dependency
+        run: uv sync --locked --group dev
+      - name: Parse workflow and issue template YAML
+        run: >-
+          uv run python -c
+          "from pathlib import Path; import yaml;
+          files = list(Path('.github/workflows').glob('*.yml')) +
+          list(Path('.github/ISSUE_TEMPLATE').glob('*.yml'));
+          assert files, 'No GitHub YAML files found';
+          [yaml.safe_load(path.read_text(encoding='utf-8')) for path in files];
+          assert Path('.github/PULL_REQUEST_TEMPLATE.md').is_file()"

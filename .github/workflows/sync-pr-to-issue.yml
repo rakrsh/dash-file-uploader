@@ -1,91 +1,104 @@
 name: Sync PR details to referenced issues
 
+# This workflow reads PR metadata only; it never checks out or executes PR code.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, edited, reopened]
+
+permissions:
+  contents: read
 
 jobs:
   sync:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
-      contents: read
       issues: write
       pull-requests: read
     steps:
-      - uses: actions/checkout@v7
-      - name: Sync PR to referenced issues
-        uses: actions/github-script@v7
+      - name: Sync pull request references
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # actions/github-script v9.0.0
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
             const pr = context.payload.pull_request;
-            if (!pr) return;
             const body = pr.body || '';
-
-            // Regex to find issue references (e.g., Fixes #123, Closes #123, Related #123)
-            const issueNums = new Set();
-            const refRegex = /(Fixes|fixes|Closes|closes|Related issue|Related issues|Related)\s*[:]?\s*#?(\d+)/g;
-            let m;
-            while ((m = refRegex.exec(body))) {
-              issueNums.add(Number(m[2]));
+            const issueNumbers = new Set();
+            const referencePattern = /\b(?:fixes|closes|related issue|related issues|related)\s*:?\s*#(\d+)/gi;
+            for (const match of body.matchAll(referencePattern)) {
+              issueNumbers.add(Number(match[1]));
             }
 
-            if (issueNums.size === 0) return;
+            const acceptanceCriteria = body.match(
+              /^##\s*Acceptance Criteria\s*\n([\s\S]*?)(?=^##\s|$)/im
+            )?.[1]?.trim() || '';
+            const commentMarker = `<!-- linked-pr-sync:${pr.number} -->`;
 
-            // Extract Acceptance Criteria section from PR body if present
-            function extractSection(text, heading) {
-              const rx = new RegExp(`##\\s*${heading}([\s\S]*?)(##|$)`, 'i');
-              const match = text.match(rx);
-              return match ? match[1].trim() : '';
-            }
-
-            const ac = extractSection(body, 'Acceptance Criteria');
-
-            for (const issueNumber of issueNums) {
-              // Add a comment linking the PR and copying acceptance criteria
-              const commentBodyParts = [];
-              commentBodyParts.push(`This issue is referenced by PR #${pr.number}: ${pr.html_url}`);
-              if (ac) {
-                commentBodyParts.push('\n**Acceptance Criteria (from PR):**\n' + ac);
-              }
-
-              // Post comment
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: issueNumber,
-                body: commentBodyParts.join('\n\n')
-              });
-
-              // Fetch issue to inspect labels
+            for (const issueNumber of issueNumbers) {
               const { data: issue } = await github.rest.issues.get({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                issue_number: issueNumber,
+                issue_number: issueNumber
               });
-
-              const isBug = (issue.labels || []).some(l => (l.name || '').toLowerCase() === 'bug');
-
-              // Update issue body to add or update a 'Linked PRs' / 'Fixed in' section
-              let newBody = issue.body || '';
-              const linkedSectionHeader = isBug ? 'Fixed in' : 'Linked PRs';
-              const prLine = `- PR [#${pr.number}](${pr.html_url})`;
-
-              // If header exists, append PR line if missing
-              const headerRx = new RegExp(`##\\s*${linkedSectionHeader}`, 'i');
-              if (headerRx.test(newBody)) {
-                if (!newBody.includes(prLine)) {
-                  newBody = newBody.replace(headerRx, match => match + '\n\n' + prLine);
-                }
-              } else {
-                newBody = newBody + `\n\n## ${linkedSectionHeader}\n\n${prLine}\n`;
+              if (issue.pull_request) {
+                continue;
               }
 
-              // Update the issue body
-              await github.rest.issues.update({
+              const commentParts = [
+                `This issue is referenced by PR #${pr.number}: ${pr.html_url}`
+              ];
+              if (acceptanceCriteria) {
+                commentParts.push(`**Acceptance Criteria (from PR):**\n${acceptanceCriteria}`);
+              }
+              commentParts.push(commentMarker);
+              const commentBody = commentParts.join('\n\n');
+              const comments = await github.paginate(github.rest.issues.listComments, {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: issueNumber,
-                body: newBody,
+                per_page: 100
               });
+              const previousComment = comments.find(comment =>
+                comment.user?.type === 'Bot' && comment.body?.includes(commentMarker)
+              );
+              if (previousComment) {
+                if (previousComment.body !== commentBody) {
+                  await github.rest.issues.updateComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: previousComment.id,
+                    body: commentBody
+                  });
+                }
+              } else {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                  body: commentBody
+                });
+              }
+
+              const isBug = (issue.labels || []).some(
+                label => (label.name || '').toLowerCase() === 'bug'
+              );
+              const linkedSection = isBug ? 'Fixed in' : 'Linked PRs';
+              const prLine = `- PR [#${pr.number}](${pr.html_url})`;
+              const headerPattern = new RegExp(`^##\\s*${linkedSection}\\s*$`, 'im');
+              let updatedBody = issue.body || '';
+              if (!headerPattern.test(updatedBody)) {
+                updatedBody = `${updatedBody}\n\n## ${linkedSection}\n\n${prLine}\n`;
+              } else if (!updatedBody.includes(prLine)) {
+                updatedBody = updatedBody.replace(
+                  headerPattern,
+                  header => `${header}\n\n${prLine}`
+                );
+              }
+              if (updatedBody !== (issue.body || '')) {
+                await github.rest.issues.update({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                  body: updatedBody
+                });
+              }
             }

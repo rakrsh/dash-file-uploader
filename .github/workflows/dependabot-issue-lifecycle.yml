@@ -5,73 +5,122 @@ on:
     types: [opened, closed]
 
 permissions:
-  issues: write
-  pull-requests: write
+  contents: read
+
+concurrency:
+  group: dependabot-issue-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 
 jobs:
   manage-issue:
-    runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]'
-
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      pull-requests: write
     steps:
-      # Step A: Create tracking issue and link PR when Dependabot PR opens
-      - name: Create Tracking Issue and Link to PR
+      - name: Create or link tracking issue
         if: github.event.action == 'opened'
-        uses: actions/github-script@v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # actions/github-script v9.0.0
         with:
           script: |
             const pr = context.payload.pull_request;
-            const issueTitle = `[Dependency Update] ${pr.title}`;
-            const issueBody = `Automated tracking issue for dependency update requested in PR #${pr.number}.\n\n**PR Details:**\n- **PR Link:** ${pr.html_url}\n- **Branch:** \`${pr.head.ref}\`\n\n*This issue will automatically close when PR #${pr.number} is merged.*`;
-
-            // 1. Create the tracking issue
-            const newIssue = await github.rest.issues.create({
+            const marker = `<!-- dependabot-tracking-pr:${pr.number} -->`;
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
               owner: context.repo.owner,
               repo: context.repo.repo,
-              title: issueTitle,
-              body: issueBody,
-              labels: ['dependencies', 'automated-pr']
+              state: 'all',
+              per_page: 100
             });
+            let issue = issues.find(item => !item.pull_request && item.body?.includes(marker));
 
-            console.log(`Created tracking issue #${newIssue.data.number}`);
+            if (!issue) {
+              const labels = await github.paginate(github.rest.issues.listLabelsForRepo, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                per_page: 100
+              });
+              if (!labels.some(label => label.name === 'automated-pr')) {
+                try {
+                  await github.rest.issues.createLabel({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    name: 'automated-pr',
+                    color: '0366d6',
+                    description: 'Pull requests managed by repository automation'
+                  });
+                } catch (error) {
+                  if (error.status !== 422) {
+                    throw error;
+                  }
+                  const refreshedLabels = await github.paginate(
+                    github.rest.issues.listLabelsForRepo,
+                    { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
+                  );
+                  if (!refreshedLabels.some(label => label.name === 'automated-pr')) {
+                    throw error;
+                  }
+                }
+              }
 
-            // 2. Append 'Fixes #<issue_id>' to the PR description so native GitHub auto-close binds to it
-            const updatedPrBody = (pr.body || '') + `\n\n---\nFixes #${newIssue.data.number}`;
-
-            await github.rest.pulls.update({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: pr.number,
-              body: updatedPrBody
-            });
-
-            console.log(`Linked issue #${newIssue.data.number} to PR #${pr.number}`);
-
-      # Step B: Close tracking issue if PR is merged
-      - name: Ensure Linked Issue is Closed on PR Merge
-        if: github.event.action == 'closed' && github.event.pull_request.merged == true
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const prBody = context.payload.pull_request.body || "";
-            const matches = prBody.match(/Fixes\s+#(\d+)/gi);
-
-            if (!matches) {
-              console.log("No linked issue pattern found in PR body.");
-              return;
+              const title = `[Dependency Update] ${pr.title}`.slice(0, 240);
+              const createdIssue = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body: [
+                  `Automated tracking issue for dependency update requested in PR #${pr.number}.`,
+                  `\n**PR:** ${pr.html_url}`,
+                  marker
+                ].join('\n\n'),
+                labels: ['dependencies', 'automated-pr']
+              });
+              issue = createdIssue.data;
             }
 
-            for (const match of matches) {
-              const issueNumber = match.match(/\d+/)[0];
-              console.log(`Closing linked tracking issue #${issueNumber}...`);
+            const fixReference = `Fixes #${issue.number}`;
+            const alreadyLinked = [...(pr.body || '').matchAll(/Fixes\s+#(\d+)/gi)]
+              .some(match => Number(match[1]) === issue.number);
+            const updatedBody = alreadyLinked
+              ? pr.body
+              : `${pr.body || ''}\n\n---\n${fixReference}\n${marker}`;
+            if (updatedBody !== (pr.body || '')) {
+              await github.rest.pulls.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: pr.number,
+                body: updatedBody
+              });
+            }
+
+      - name: Close tracking issue after merge
+        if: github.event.action == 'closed' && github.event.pull_request.merged == true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # actions/github-script v9.0.0
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const marker = `<!-- dependabot-tracking-pr:${pr.number} -->`;
+            const issueNumbers = new Set(
+              [...(pr.body || '').matchAll(/Fixes\s+#(\d+)/gi)].map(match => Number(match[1]))
+            );
+
+            for (const issueNumber of issueNumbers) {
+              const { data: issue } = await github.rest.issues.get({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber
+              });
+              if (issue.pull_request || !issue.body?.includes(marker) || issue.state === 'closed') {
+                continue;
+              }
 
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: issueNumber,
-                body: `🎉 Resolved and closed automatically following the merge of PR #${context.payload.pull_request.number}.`
+                body: `Resolved automatically following the merge of PR #${pr.number}.`
               });
-
               await github.rest.issues.update({
                 owner: context.repo.owner,
                 repo: context.repo.repo,

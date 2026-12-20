@@ -3,41 +3,49 @@ name: Auto-Close Dependency Issues
 on:
   pull_request:
     types: [closed]
-    branches: [ main, master ]
+    branches: [main, master]
 
 permissions:
-  issues: write
-  pull-requests: read
+  contents: read
 
 jobs:
   close-linked-issue:
-    if: github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'automated-pr')
-    runs-on: ubuntu-latest
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      contains(github.event.pull_request.labels.*.name, 'automated-pr')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      issues: write
     steps:
-      - name: Auto-close tracking issue
-        uses: actions/github-script@v7
+      - name: Close linked issues
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # actions/github-script v9.0.0
         with:
           script: |
-            const prBody = context.payload.pull_request.body || "";
-            // Find patterns like Fixes #123, Closes #123, or Resolve #123
-            const issueMatches = prBody.match(/(?:fix|fixes|fixed|close|closes|closed|resolve|resolves|resolved)\s+#(\d+)/gi);
+            const pr = context.payload.pull_request;
+            const issueNumbers = new Set(
+              [...(pr.body || '').matchAll(/(?:fix|close|resolve)(?:es|ed)?\s+#(\d+)/gi)]
+                .map(match => Number(match[1]))
+            );
 
-            if (!issueMatches) {
-              console.log("No explicit issue linking keywords found in PR description.");
-              return;
-            }
+            for (const issueNumber of issueNumbers) {
+              const { data: issue } = await github.rest.issues.get({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber
+              });
 
-            for (const match of issueMatches) {
-              const issueNumber = match.match(/\d+/)[0];
-              console.log(`Closing linked issue #${issueNumber}...`);
+              if (issue.pull_request || issue.state === 'closed') {
+                continue;
+              }
 
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: issueNumber,
-                body: `🎉 Resolved automatically via merged PR #${context.payload.pull_request.number}.`
+                body: `Resolved automatically via merged PR #${pr.number}.`
               });
-
               await github.rest.issues.update({
                 owner: context.repo.owner,
                 repo: context.repo.repo,

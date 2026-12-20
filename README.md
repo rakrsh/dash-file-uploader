@@ -175,7 +175,10 @@ contract. Completion references are opaque identifiers, not credentials.
 
 ## Development
 
-Requires Python 3.11–3.15 and `uv`:
+The library supports Python 3.10–3.15. Full Python quality checks run on
+Python 3.11–3.15; documentation and example integration jobs run on Python
+3.12. Use Python 3.11 or newer for the development commands below. A Python
+3.10 runtime-only environment can be created with `uv sync --locked --no-dev`.
 
 ```powershell
 uv sync --locked --group dev

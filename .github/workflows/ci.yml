@@ -5,33 +5,45 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         node-version: ["22", "24"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node-version }}
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # pnpm/action-setup v6.1.1
         with:
           version: "10.34.7"
           run_install: false
-      - name: Install frontend dependencies
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install dependencies
         run: |
           uv sync --locked --group dev
           pnpm install --frozen-lockfile
@@ -44,35 +56,38 @@ jobs:
           pnpm test
           pnpm build
           pnpm test:cypress
-      - name: Install Chromium
+      - name: Install browser test dependencies
         run: pnpm exec playwright install --with-deps chromium firefox webkit
       - name: Browser UI tests
         run: pnpm test:ui
-      - name: Verify generated artifacts
-        run: git diff --exit-code -- dash_file_uploader/FileUploader.py dash_file_uploader/metadata.json dash_file_uploader/dash_file_uploader.min.js
+      - name: Verify generated artifacts are committed
+        run: >-
+          git diff --exit-code --
+          dash_file_uploader/FileUploader.py
+          dash_file_uploader/metadata.json
+          dash_file_uploader/dash_file_uploader.min.js
+          dash_file_uploader/package-info.json
 
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
-
       - name: Install dependencies
         run: uv sync --locked --group dev
-
       - name: Python checks
         run: |
           uv run ruff check .
@@ -81,15 +96,80 @@ jobs:
           uv run pytest
           uv run pip-audit
 
-  example-integration:
-    runs-on: ubuntu-latest
+  quality-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --group dev
+      - name: Python checks
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy
+          uv run pytest
+          uv run pip-audit
+
+  python-310-runtime:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
+        with:
+          python-version: "3.10"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - name: Install runtime dependencies only
+        run: uv sync --locked --no-dev
+      - name: Smoke-test the Python 3.10 runtime
+        run: >-
+          uv run --no-sync python -c
+          "import os; from pathlib import Path;
+          from dash import Dash;
+          from dash_file_uploader import UploadErrorCode, UploaderConfig, configure_uploader;
+          app = Dash(__name__); app.layout = [];
+          configure_uploader(app, UploaderConfig(storage_root=Path(os.environ['RUNNER_TEMP']) / 'dash-file-uploader-py310', authorizer=lambda *_: 'owner'));
+          response = app.server.test_client().post('/_dash_file_uploader/sessions', json={'files': [{'filename': 'smoke.txt', 'size': 1}]});
+          assert response.status_code == 201;
+          assert str(UploadErrorCode.INVALID_REQUEST) == 'INVALID_REQUEST';
+          print('Python 3.10 runtime smoke passed')"
+
+  example-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
       - name: Install example dependencies
         run: uv sync --locked --group dev --group examples
@@ -101,47 +181,62 @@ jobs:
           uv run pip-audit
 
   dash-compatibility:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         dash-version: ["3.0.0", "4.0.0", "4.5.2"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
       - name: Install compatibility dependencies
         run: |
           uv sync --locked --group dev
-          uv pip install --system "dash==${{ matrix.dash-version }}"
+          uv pip install --python .venv/bin/python "dash==${{ matrix.dash-version }}"
+      - name: Verify selected Dash version
+        run: >-
+          uv run --no-sync python -c
+          "import dash; assert dash.__version__ == '${{ matrix.dash-version }}',
+          dash.__version__"
       - name: Run compatibility tests
         run: uv run --no-sync pytest
 
   platform-compatibility:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
         with:
+          version: "0.14.0"
           enable-cache: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # pnpm/action-setup v6.1.1
         with:
           version: "10.34.7"
           run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # actions/setup-node v7.2.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
       - name: Install dependencies
         run: |
           uv sync --locked --group dev
@@ -153,10 +248,13 @@ jobs:
           pnpm build
 
   container-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - name: Test in a Linux container with mounted writable storage
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test package storage in a Linux container
         run: |
           docker run --rm \
             -v "${{ github.workspace }}:/workspace:ro" \
@@ -176,24 +274,31 @@ jobs:
         run: docker compose -f examples/docker/compose.yaml down --volumes
 
   distributions:
-    needs: [quality, frontend, example-integration]
-    runs-on: ubuntu-latest
+    needs:
+      - quality
+      - quality-windows
+      - frontend
+      - example-integration
+      - python-310-runtime
+      - dash-compatibility
+      - platform-compatibility
+      - container-smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # actions/setup-python v7.1.0
         with:
           python-version: "3.11"
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # astral-sh/setup-uv v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: true
       - name: Build wheel and source distribution
         run: uv build
-
-      - name: Install the built wheel
-        run: uv pip install --system dist/*.whl
-
-      - name: Verify installed package
-        run: python -c "import os, tempfile; os.chdir(tempfile.gettempdir()); import dash_file_uploader; print(dash_file_uploader.__version__)"
+      - name: Install and verify the built wheel
+        run: |
+          uv pip install --system dist/*.whl
+          python -c "import os, tempfile; os.chdir(tempfile.gettempdir()); import dash_file_uploader; print(dash_file_uploader.__version__)"
