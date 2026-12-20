@@ -1,0 +1,31 @@
+services:
+  uploader:
+    build:
+      context: ../..
+      dockerfile: examples/docker/Dockerfile
+    environment:
+      DASH_FILE_UPLOADER_STORAGE_ROOT: /var/lib/dash-file-uploader
+    ports:
+      - "127.0.0.1:8050:8050"
+    volumes:
+      - uploader-data:/var/lib/dash-file-uploader
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8050/', timeout=2)"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  uploader-data:

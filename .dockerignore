@@ -1,0 +1,10 @@
+*
+!LICENSE
+!README.md
+!pyproject.toml
+!dash_file_uploader
+!dash_file_uploader/**
+!examples
+!examples/**
+**/__pycache__
+**/*.py[cod]

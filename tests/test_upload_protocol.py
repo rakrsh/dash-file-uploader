@@ -46,6 +46,52 @@ def create_app(
     return app, app.server.test_client()
 
 
+def test_storage_keys_are_portable_across_storage_root_relocation(tmp_path: Path) -> None:
+    config = UploaderConfig(
+        storage_root=tmp_path / "storage",
+        database_path=tmp_path / "sessions.sqlite3",
+    )
+    store = UploadStore(config)
+    session = store.create("owner-1", [("report.bin", 3, None)])
+    file_id = session.files[0].file_id
+    expected_staging_key = f"staging/{session.session_id}/{file_id}.part"
+    stored_path = (
+        store._connect()
+        .execute(
+            "SELECT staging_path FROM upload_files WHERE session_id = ? AND file_id = ?",
+            (session.session_id, file_id),
+        )
+        .fetchone()
+    )
+
+    assert stored_path is not None
+    assert stored_path["staging_path"] == expected_staging_key
+
+    legacy_path = f"C:\\legacy\\storage\\staging\\{session.session_id}\\{file_id}.part"
+    store._connect().execute(
+        "UPDATE upload_files SET staging_path = ? WHERE session_id = ? AND file_id = ?",
+        (legacy_path, session.session_id, file_id),
+    )
+    assert store.staging_path(session.session_id, file_id) == (
+        config.storage_root / "staging" / session.session_id / f"{file_id}.part"
+    )
+
+    store.append_chunk(session.session_id, file_id, 0, io.BytesIO(b"abc"))
+    completed = store.finalize(session.session_id, file_id)
+    final_path = (
+        store._connect()
+        .execute(
+            "SELECT final_path FROM upload_files WHERE session_id = ? AND file_id = ?",
+            (session.session_id, file_id),
+        )
+        .fetchone()
+    )
+
+    assert completed.upload_ref is not None
+    assert final_path is not None
+    assert final_path["final_path"] == f"completed/{completed.upload_ref}.bin"
+
+
 def test_create_chunk_finalize_contract(tmp_path: Path) -> None:
     app, client = create_app(tmp_path)
     del app

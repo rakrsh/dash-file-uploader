@@ -3,10 +3,10 @@ Dash File Uploader
 
 A secure, app-scoped file-upload component for Plotly Dash.
 
-The component embeds an Uppy Dashboard and transfers files to an app-scoped
-HTTP API in bounded chunks. The server authorizes each operation, validates
-limits independently of browser restrictions, records session state in
-SQLite, and publishes completed files on the configured filesystem. Dash
+The component provides a custom file picker and queue, then transfers files to
+an app-scoped HTTP API in bounded chunks. The server authorizes each operation,
+validates limits independently of browser restrictions, records session state
+in SQLite, and publishes completed files on the configured filesystem. Dash
 callbacks receive upload lifecycle events and server-confirmed completion
 references.
 
@@ -38,6 +38,7 @@ Install the package and configure the app:
 
 .. code-block:: python
 
+   import os
    from pathlib import Path
    from dash import Dash
    from flask import Request
@@ -54,11 +55,12 @@ Install the package and configure the app:
        return user_id
 
    app = Dash(__name__)
+   storage_root = Path(os.environ["DASH_FILE_UPLOADER_STORAGE_ROOT"])
    configure_uploader(
        app,
        UploaderConfig(
-           storage_root=Path("/srv/dash-uploads"),
-           database_path=Path("/srv/dash-uploads/sessions.sqlite3"),
+           storage_root=storage_root,
+           database_path=storage_root / "sessions.sqlite3",
            authorizer=authorize,
        ),
    )
@@ -75,6 +77,25 @@ The example assumes the host app authenticates users and supplies the
 ``X-User-ID`` header. Replace this with the app's trusted identity mechanism;
 never trust a client-controlled identity header without validating it.
 
+Implemented architecture
+------------------------
+
+The first-release profile runs the upload API, SQLite session database, and
+filesystem storage on one host. The same profile works on Windows, Linux, or a
+single-host container when the configured storage root is persistent and
+writable.
+
+.. figure:: _static/architecture.svg
+   :alt: Browser uploader communicating with a Dash and Flask upload API, SQLite session state, and persistent local staging and completed-file storage on one Windows or Linux host or single-host container.
+   :align: center
+   :class: architecture-diagram
+   :width: 100%
+
+   The database stores paths relative to the configured storage root, so the
+   volume can be mounted at a different absolute path after relocation. This
+   does not make SQLite and local filesystem storage a multi-host solution;
+   network filesystems and multi-host replicas remain unsupported.
+
 What is supported
 -----------------
 
@@ -85,7 +106,9 @@ What is supported
 * Server-authorized session status, cancellation, expiry cleanup, and
   best-effort browser reload recovery using IndexedDB.
 * Dash lifecycle callbacks and opaque references for server-confirmed files.
-* Local or shared-filesystem storage with a shared SQLite session database.
+* Windows/Linux hosts and single-host containers using persistent local
+  storage plus SQLite. Network filesystems and multi-host replicas are not
+  supported by the first-release storage profile.
 
 The repository runs Playwright smoke tests against Chromium, Firefox, and
 WebKit. Cypress exercises the callback-enabled sample app in Chromium. These

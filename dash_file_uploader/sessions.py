@@ -50,7 +50,7 @@ class ResolvedCompletedFile:
 
 
 class UploadStore:
-    """SQLite session metadata plus server-generated local staging keys."""
+    """SQLite session metadata plus root-relative local storage keys."""
 
     def __init__(self, config: UploaderConfig) -> None:
         self.config = config
@@ -172,6 +172,7 @@ class UploadStore:
             for filename, size, media_type in files:
                 file_id = uuid.uuid4().hex
                 staging_path = self.config.storage_root / "staging" / session_id / f"{file_id}.part"
+                staging_key = f"staging/{session_id}/{file_id}.part"
                 staging_path.parent.mkdir(parents=True, exist_ok=True)
                 staging_path.touch()
                 connection.execute(
@@ -181,7 +182,7 @@ class UploadStore:
                          received_size, state, staging_path)
                     VALUES (?, ?, ?, ?, ?, 0, 'created', ?)
                     """,
-                    (file_id, session_id, filename, size, media_type, str(staging_path)),
+                    (file_id, session_id, filename, size, media_type, staging_key),
                 )
 
         session = self.get(session_id)
@@ -241,7 +242,7 @@ class UploadStore:
             self._connect()
             .execute(
                 """
-            SELECT staging_path
+            SELECT 1
             FROM upload_files
             WHERE session_id = ? AND file_id = ?
             """,
@@ -249,7 +250,9 @@ class UploadStore:
             )
             .fetchone()
         )
-        return Path(row["staging_path"]) if row is not None else None
+        if row is None:
+            return None
+        return self.config.storage_root / "staging" / session_id / f"{file_id}.part"
 
     def append_chunk(
         self,
@@ -508,7 +511,12 @@ class UploadStore:
                 SET state = 'completed', upload_ref = ?, final_path = ?
                 WHERE session_id = ? AND file_id = ?
                 """,
-                (upload_ref, str(final_path), session_id, file_id),
+                (
+                    upload_ref,
+                    f"completed/{upload_ref}.bin",
+                    session_id,
+                    file_id,
+                ),
             )
             connection.execute(
                 """

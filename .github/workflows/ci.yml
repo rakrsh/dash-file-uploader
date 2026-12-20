@@ -81,6 +81,25 @@ jobs:
           uv run pytest
           uv run pip-audit
 
+  example-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install example dependencies
+        run: uv sync --locked --group dev --group examples
+      - name: Test sample app integrations and deployment manifests
+        run: |
+          uv run pytest tests/test_example_apps.py
+          uv run ruff check examples tests/test_example_apps.py
+          uv run ruff format --check examples tests/test_example_apps.py
+          uv run pip-audit
+
   dash-compatibility:
     runs-on: ubuntu-latest
     strategy:
@@ -102,8 +121,62 @@ jobs:
       - name: Run compatibility tests
         run: uv run --no-sync pytest
 
+  platform-compatibility:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "10.34.7"
+          run_install: false
+      - name: Install dependencies
+        run: |
+          uv sync --locked --group dev
+          pnpm install --frozen-lockfile
+      - name: Test Python behavior and build the component
+        run: |
+          uv run pytest
+          uv build
+          pnpm build
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test in a Linux container with mounted writable storage
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace:ro" \
+            -v /var/lib/dash-file-uploader \
+            -w /workspace \
+            -e DASH_FILE_UPLOADER_STORAGE_ROOT=/var/lib/dash-file-uploader \
+            python:3.12-slim \
+            sh -c 'python -m pip install --no-cache-dir /workspace && cd /tmp && python -c "import os; from pathlib import Path; from dash import Dash; from dash_file_uploader import UploaderConfig, configure_uploader; root=Path(os.environ[\"DASH_FILE_UPLOADER_STORAGE_ROOT\"]); app=Dash(__name__); configure_uploader(app, UploaderConfig(storage_root=root)); assert (root / \"sessions.sqlite3\").is_file(); print(\"container storage initialized\")"'
+      - name: Start Docker Compose example
+        run: docker compose -f examples/docker/compose.yaml up --build --wait --wait-timeout 90
+      - name: Verify the container app and persistent database
+        run: |
+          python -c "import urllib.request; assert urllib.request.urlopen('http://127.0.0.1:8050/', timeout=5).status == 200"
+          docker compose -f examples/docker/compose.yaml exec -T uploader python -c "import os; from pathlib import Path; root=Path(os.environ['DASH_FILE_UPLOADER_STORAGE_ROOT']); assert (root / 'sessions.sqlite3').is_file()"
+      - name: Stop Docker Compose example
+        if: always()
+        run: docker compose -f examples/docker/compose.yaml down --volumes
+
   distributions:
-    needs: [quality, frontend]
+    needs: [quality, frontend, example-integration]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

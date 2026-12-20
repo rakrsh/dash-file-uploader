@@ -5,14 +5,16 @@ A secure file-upload component for Plotly Dash.
 ## First-release local storage profile
 
 The implemented profile stores authoritative session metadata in SQLite and
-uploaded data on a configured shared filesystem or volume. It is suitable for
-one or more application workers that share the same storage and database.
-Application instances may not share in-process state only; SQLite and the
-storage root must be shared by every worker.
+uploaded data under a configured local storage root. It supports Windows and
+Linux hosts, and single-host container deployments with a persistent writable
+volume. Multiple workers on one host may share the same local storage root and
+SQLite database. Network filesystems and multi-host replicas are not currently
+supported by this profile.
 
 Configuration is app-scoped:
 
 ```python
+import os
 from pathlib import Path
 
 from dash import Dash
@@ -32,15 +34,20 @@ def authorize(request: Request, operation: str, owner: str | None) -> str | None
 
 app = Dash(__name__)
 app.layout = []
+storage_root = Path(os.environ["DASH_FILE_UPLOADER_STORAGE_ROOT"])
 configure_uploader(
     app,
     UploaderConfig(
-        storage_root=Path("/srv/dash-uploads"),
-        database_path=Path("/srv/dash-uploads/sessions.sqlite3"),
+        storage_root=storage_root,
+        database_path=storage_root / "sessions.sqlite3",
         authorizer=authorize,
     ),
 )
 ```
+
+Set ``DASH_FILE_UPLOADER_STORAGE_ROOT`` to an absolute, writable path on the
+host or to the mounted volume path inside a container. Do not rely on the
+default temporary directory for production data.
 
 The authorizer is mandatory for production use. It is invoked for session
 creation and every status, transfer, finalize, cancel, and cleanup operation.
@@ -95,8 +102,8 @@ All routes return stable JSON error fields:
   completed object or session is the host application's responsibility.
 - The original filename is metadata only and is never used as a storage path.
 
-The Uppy Dashboard component sends 64 MiB or smaller chunks to the session API
-and keeps progress in the browser. `uploadEvents` reports accepted, completed,
+The browser component sends 64 MiB or smaller chunks to the session API and
+keeps progress in the browser. `uploadEvents` reports accepted, completed,
 failed, and cancelled transitions. `completedFiles` contains only
 server-confirmed references.
 
@@ -205,7 +212,7 @@ pnpm docs:build:single
 ```
 
 See [the blueprint](blueprint/README.md) for the architecture, security
-requirements, and implementation roadmap. The HTTP upload protocol and local
-shared-filesystem/SQLite profile are implemented; deployment-specific identity,
-CSRF, proxy, storage, and cleanup configuration remain the host application's
-responsibility.
+requirements, and implementation roadmap. The HTTP upload protocol and
+single-host local-filesystem/SQLite profile are implemented;
+deployment-specific identity, CSRF, proxy, storage, and cleanup configuration
+remain the host application's responsibility.

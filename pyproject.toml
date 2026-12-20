@@ -26,12 +26,17 @@ dev = [
   "pytest>=8.3",
   "pyyaml>=6",
   "ruff>=0.8",
+  "types-PyYAML>=6",
 ]
 docs = [
   "furo>=2025.9",
   "sphinx>=8.2,<9",
   "sphinx-copybutton>=0.5",
   "sphinx-multiversion>=0.2",
+]
+examples = [
+  "dash-bootstrap-components>=2,<3",
+  "dash-mantine-components>=2,<3",
 ]
 
 [tool.hatch.build.targets.wheel]

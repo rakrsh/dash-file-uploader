@@ -9,6 +9,7 @@ request, operation name, and existing owner for operations after creation:
 
 .. code-block:: python
 
+   import os
    from pathlib import Path
    from dash import Dash
    from flask import Request
@@ -24,14 +25,18 @@ request, operation name, and existing owner for operations after creation:
 
    app = Dash(__name__)
    app.layout = []
+   storage_root = Path(os.environ["DASH_FILE_UPLOADER_STORAGE_ROOT"])
    configure_uploader(
        app,
        UploaderConfig(
-           storage_root=Path("/srv/dash-uploads"),
-           database_path=Path("/srv/dash-uploads/sessions.sqlite3"),
+           storage_root=storage_root,
+           database_path=storage_root / "sessions.sqlite3",
            authorizer=authorize,
        ),
    )
+
+Set ``DASH_FILE_UPLOADER_STORAGE_ROOT`` to an absolute, writable path for the
+host platform or the mounted volume path inside a container.
 
 The app layout can then include ``FileUploader``:
 

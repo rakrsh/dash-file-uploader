@@ -6,3 +6,8 @@
 .sidebar-drawer {
   min-width: 16rem;
 }
+
+.architecture-diagram {
+  height: auto;
+  max-width: 100%;
+}
