@@ -19,6 +19,15 @@ The database stores root-relative storage keys, so the configured root may
 differ between hosts; preserve the ``staging/`` and ``completed/`` layout when
 moving the volume.
 
+.. figure:: _static/architecture.svg
+   :alt: Single-host architecture with a browser uploader, Dash and Flask API, SQLite session state, and persistent staging and completed-file storage.
+   :align: center
+   :class: architecture-diagram
+   :width: 100%
+
+   Keep the database and uploaded files on the same supported local volume.
+   This profile does not support network filesystems or multi-host replicas.
+
 Deployment requirements:
 
 * Give the application identity write and delete permissions for the storage

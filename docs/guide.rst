@@ -113,6 +113,15 @@ configured by the host app as usual.
 Queue states and theming
 ------------------------
 
+.. figure:: _static/uploader-preview.svg
+   :alt: Illustrative preview of the uploader dropzone, file queue, and upload progress. This is a conceptual illustration, not a screenshot.
+   :align: center
+   :class: documentation-visual
+   :width: 100%
+
+   The layout communicates per-file status and progress without exposing raw
+   upload protocol metadata to end users.
+
 The custom drop area supports browsing and drag-and-drop, and shows the accepted
 file types, maximum size, and file-count limit. Each queued file has a type and
 status icon, transferred-byte progress, and completion state. Retryable
