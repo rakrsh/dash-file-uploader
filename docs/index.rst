@@ -10,6 +10,15 @@ in SQLite, and publishes completed files on the configured filesystem. Dash
 callbacks receive upload lifecycle events and server-confirmed completion
 references.
 
+.. figure:: _static/uploader-preview.svg
+   :alt: Illustrative preview of the uploader dropzone, file queue, progress bar, and completed state. This is a conceptual illustration, not a screenshot.
+   :align: center
+   :class: documentation-visual
+   :width: 100%
+
+   The interface keeps file selection, per-file progress, and completion status
+   visible in one queue.
+
 .. toctree::
    :maxdepth: 2
    :caption: Guide
@@ -76,6 +85,18 @@ optional browser-side filter, not server-side validation.
 The example assumes the host app authenticates users and supplies the
 ``X-User-ID`` header. Replace this with the app's trusted identity mechanism;
 never trust a client-controlled identity header without validating it.
+
+Upload lifecycle
+----------------
+
+.. figure:: _static/upload-flow.svg
+   :alt: Five-step upload lifecycle from file selection to a server-confirmed Dash callback reference.
+   :align: center
+   :class: documentation-visual
+   :width: 100%
+
+   Browser-side settings provide feedback. Server authorization, limits,
+   integrity checks, and finalization determine which uploads are accepted.
 
 Implemented architecture
 ------------------------

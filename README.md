@@ -2,6 +2,12 @@
 
 A secure file-upload component for Plotly Dash.
 
+![Illustrative preview of the uploader dropzone, queued files, upload progress, and completed state. This is a conceptual illustration, not a screenshot.](docs/_static/uploader-preview.svg)
+
+## How uploads work
+
+![Upload lifecycle from file selection through server authorization, chunk transfer, verification, and confirmed Dash callback references.](docs/_static/upload-flow.svg)
+
 ## First-release local storage profile
 
 The implemented profile stores authoritative session metadata in SQLite and
@@ -10,6 +16,8 @@ Linux hosts, and single-host container deployments with a persistent writable
 volume. Multiple workers on one host may share the same local storage root and
 SQLite database. Network filesystems and multi-host replicas are not currently
 supported by this profile.
+
+![Implemented single-host architecture for browser, Dash and Flask, SQLite, and persistent file storage.](docs/_static/architecture.svg)
 
 Configuration is app-scoped:
 
