@@ -1,6 +1,6 @@
 {
   "name": "dash_file_uploader",
-  "version": "0.1.0b1",
+  "version": "0.1.0",
   "description": "Secure chunked file upload component for Plotly Dash",
   "author": "rakrsh",
   "license": "MIT"

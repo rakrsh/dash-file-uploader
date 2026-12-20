@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dash-file-uploader"
-version = "0.1.0b1"
+version = "0.1.0"
 description = "Secure chunked file upload component for Plotly Dash."
 readme = "README.md"
 license = { file = "LICENSE" }
